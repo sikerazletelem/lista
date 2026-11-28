@@ -350,7 +350,8 @@
   }
   $("#backupBtn").onclick = async () => {
     const btn = $("#backupBtn");
-    if (btn.disabled || !privateKey && !DEMO) return;
+    if (btn.disabled) return;
+    if (!privateKey && !DEMO) return alert("A mentéshez előbb oldd fel a Kiértékelőt.");
     const p = (n) => String(n).padStart(2, "0"), d = new Date();
     const name = `hid-adatmentes_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
     // A mentési ablakot a kattintás pillanatában kell kérni (később a böngésző már nem engedi),
@@ -360,6 +361,7 @@
       try { handle = await showSaveFilePicker({ id: "hid-mentes", suggestedName: name, types: [{ description: "Híd adatmentés", accept: { "application/json": [".json"] } }] }); }
       catch (e) { if (e && e.name === "AbortError") return; handle = null; } // mégse → kilép; más hiba → sima letöltés
     }
+    const dlNote = handle ? "" : "\n(A fájl a Letöltések mappába került; onnan tedd át a Hid-lista\\_mentes\\adatok mappába.)";
     btn.disabled = true; btn.textContent = "Mentés készül…";
     try {
       const data = await buildBackup();
@@ -371,9 +373,14 @@
         a.href = URL.createObjectURL(blob); a.download = name; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }
-      setSaveStatus(data.hibak.length ? `Mentés kész, ${data.hibak.length} rész csak titkosítva` : "Mentés letöltve: " + name, !!data.hibak.length);
+      const o = data.olvashato, n = (x) => Object.keys(x || {}).length;
+      const counts = DEMO ? "" : `\n\nBenne: ${n(o.items)} jegyzettétel, ${n(o.days)} napi kártya (telefon), ${n(o.allapot && o.allapot.checkins)} napi kártya (gép), ${n(o.shop)} vásárlási tétel, ${n(o.sched)} heti terv.`;
+      const warn = data.hibak.length ? `\n\nFigyelem, ezek csak titkosítva kerültek bele:\n– ${data.hibak.join("\n– ")}` : "";
+      setSaveStatus("Mentés kész: " + name, !!data.hibak.length);
+      alert(`Mentés kész: ${name}${counts}${warn}${dlNote}`);
     } catch (e) {
-      setSaveStatus("A mentés nem sikerült: " + (e.message || e), true);
+      setSaveStatus("A mentés nem sikerült", true);
+      alert("A mentés nem sikerült: " + (e && (e.message || e.name) || e) + "\n\nSemmi nem változott a fiókodban.");
     } finally { btn.disabled = false; btn.textContent = "Mentés letöltése"; }
   };
 
