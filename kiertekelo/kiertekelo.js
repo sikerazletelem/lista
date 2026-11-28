@@ -316,6 +316,64 @@
   }
   $("#lockBtn").onclick = () => lock(true);
 
+  // ---------- adatmentés letöltése (csak olvas, semmit nem ír a fiókba) ----------
+  // Egy JSON-fájl: „olvashato” = visszafejtve (személyes adat, a gépen maradjon!), „nyers” = a Firestore
+  // dokumentumai változatlanul, titkosítva (ebből a fiók pontosan visszaállítható).
+  async function buildBackup() {
+    const out = { app: "A Híd – adatmentés", keszult: new Date().toISOString(), fiok: DEMO ? "demó" : user.email, olvashato: {}, nyers: {}, hibak: [] };
+    if (DEMO) {
+      out.olvashato = { allapot: state, tetelek: [...items.values()], napok: Object.fromEntries(phoneDays), vasarlas: [...shopItems.values()] };
+      return out;
+    }
+    const key = privateKey;
+    const read = async (name, how) => {
+      const snap = await userRef().collection(name).get();
+      out.nyers[name] = {}; out.olvashato[name] = {};
+      await Promise.all(snap.docs.map(async (doc) => {
+        const d = doc.data();
+        out.nyers[name][doc.id] = d;
+        if (!how || !d.blob) return;
+        try { out.olvashato[name][doc.id] = how === "fo" ? await HidCrypto.decryptItem(key, d.blob) : await HidCrypto.openObj(listKey, d.blob); }
+        catch { out.hibak.push(`${name}/${doc.id}`); }
+      }));
+    };
+    await read("meta", null);
+    if (out.nyers.meta.hidstate) {
+      try { out.olvashato.allapot = await HidCrypto.decryptItem(key, out.nyers.meta.hidstate.blob); } catch { out.hibak.push("meta/hidstate"); }
+    }
+    delete out.olvashato.meta;
+    await read("items", "fo");
+    await read("days", "fo");
+    for (const name of ["shop", "sched", "daysync"]) await read(name, listKey ? "lista" : null);
+    if (!listKey) out.hibak.push("a vásárlási lista, a heti terv tükre és a napi kártya tükre csak titkosítva (nincs lista-kulcs)");
+    return out;
+  }
+  $("#backupBtn").onclick = async () => {
+    const btn = $("#backupBtn");
+    if (btn.disabled || !privateKey && !DEMO) return;
+    btn.disabled = true; btn.textContent = "Mentés készül…";
+    try {
+      const data = await buildBackup();
+      const p = (n) => String(n).padStart(2, "0"), d = new Date();
+      const name = `hid-adatmentes_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      if (window.showSaveFilePicker) {
+        // A böngésző megjegyzi a legutóbb választott mappát (pl. Hid-lista\_mentes\adatok).
+        let handle;
+        try { handle = await showSaveFilePicker({ id: "hid-mentes", suggestedName: name, types: [{ description: "Híd adatmentés", accept: { "application/json": [".json"] } }] }); }
+        catch { return; } // mégse
+        const w = await handle.createWritable(); await w.write(blob); await w.close();
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+      setSaveStatus(data.hibak.length ? `Mentés kész, ${data.hibak.length} rész csak titkosítva` : "Mentés letöltve: " + name, !!data.hibak.length);
+    } catch (e) {
+      setSaveStatus("A mentés nem sikerült: " + (e.message || e), true);
+    } finally { btn.disabled = false; btn.textContent = "Mentés letöltése"; }
+  };
+
   function bumpIdle() {
     if (!privateKey || remembered) return;
     clearTimeout(idleTimer);
