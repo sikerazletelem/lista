@@ -58,6 +58,13 @@
     planNote: "",           // megjegyzés a heti tervhez (a telefonon is látszik)
     autoItems: [],          // automatikus heti tételek a telefonon: [{ id, block, text, dow: 1–7, hour }]
     legacyMovedAt: null,    // mikor került át a fenti tartalom a kódból ebbe a fiókba (egyszeri)
+    // --- saját nevek (2026-11-28, 0. c) 1. lépés) ---
+    // setup = { blocks[{id, label, color}], areas[{id, label, color, target, social}],
+    //           incomeSources[{id, label}], relations[{id, label, desc}], doneAt }
+    // A meglévő fiókba egyszer a mostani nevek kerülnek (setupSeedAt); új fióknál null marad
+    // a bevezetésig. Egyelőre semmi nem rajzol belőle (az a 2. lépés).
+    setup: null,
+    setupSeedAt: null,
   };
 
   // A heti terv = a heti váz (a Kiértékelőben írható át), minden hét ebből indul, és hetente
@@ -341,6 +348,9 @@
     if (out.nyers.meta.hidstate) {
       try { out.olvashato.allapot = await HidCrypto.decryptItem(key, out.nyers.meta.hidstate.blob); } catch { out.hibak.push("meta/hidstate"); }
     }
+    if (out.nyers.meta[BACKUP_DOC]) {
+      try { out.olvashato.allapotSetupElott = await HidCrypto.decryptItem(key, out.nyers.meta[BACKUP_DOC].blob); } catch { out.hibak.push("meta/" + BACKUP_DOC); }
+    }
     delete out.olvashato.meta;
     await read("items", "fo");
     await read("days", "fo");
@@ -418,10 +428,13 @@
         const obj = await HidCrypto.decryptItem(key, d.blob);
         if (key !== privateKey) return;
         if (!timing.state) timing.state = ms(tDec);
+        // A „saját nevek” átállás előtt a régi állapot változatlan másolata.
+        const canSeed = obj.setupSeedAt ? true : await backupBeforeSetup(d);
+        if (key !== privateKey) return;
         state = deepMerge(clone(DEFAULT_STATE), obj);
         lastSavedAt = d.updatedAt;
         setSaveStatus("Mentve: " + fmtStamp(d.updatedAt));
-        if (prepareState()) scheduleSave();
+        if (prepareState(canSeed)) scheduleSave();
         render();
         mirrorSched();
         mirrorDays();
@@ -549,12 +562,40 @@
   function freshState() {
     const st = clone(DEFAULT_STATE), now = Date.now();
     st.relationships.startDate = todayStr();
-    st.vazExcelAt = now; st.jelenlet1At = now; st.legacyMovedAt = now;
+    st.vazExcelAt = now; st.jelenlet1At = now; st.legacyMovedAt = now; st.setupSeedAt = now;
     return st;
+  }
+  // A meglévő fiók mostani nevei (a kódban rögzített blokkok, területek, források, kapcsolatok),
+  // egyszer kerülnek az adatba. A heti cél a legutóbbi tervből jön; a „csak gyűjtő” területeké 0.
+  function seedSetup() {
+    const targets = (state.plans[state.plans.length - 1] || PLAN_DEFAULT).targets || {};
+    return {
+      blocks: BLOCKS.map((b) => ({ id: b.k, label: b.label, color: b.c })),
+      areas: [
+        ...Object.entries(AREAS).map(([id, a]) => ({ id, label: a.label, color: a.c, target: Number(targets[id]) || 0, social: id === "tarsas" })),
+        ...Object.entries(EXTRA_AREAS).map(([id, a]) => ({ id, label: a.label, color: a.c, target: 0, social: false })),
+      ],
+      incomeSources: [{ id: "mernoki", label: "Mérnöki" }, { id: "ingatlanpiaci", label: "Ingatlanpiaci" }],
+      relations: [
+        { id: "tars", label: "Társ", desc: "tettem valamit, ami közelebb visz egy olyan körhöz, ahol találhatok" },
+        { id: "uzlettars", label: "Üzlettárs", desc: "tettem valamit, ami közelebb visz egy motiváló, húzó társhoz" },
+      ],
+      doneAt: Date.now(), // a meglévő fióknál nem fut le a bevezetés
+    };
+  }
+  // Az átállás előtti állapot változatlan másolata (a titkosított blob bájtra pontosan), egy külön
+  // dokumentumba. Ha már van ilyen, nem írja felül. Hamisat ad, ha nem sikerült: akkor nincs átállás.
+  const BACKUP_DOC = "hidstate-setup-elott";
+  async function backupBeforeSetup(d) {
+    try {
+      const ref = userRef().collection("meta").doc(BACKUP_DOC);
+      if (!(await ref.get()).exists) await ref.set({ updatedAt: d.updatedAt, savedAt: Date.now(), blob: d.blob });
+      return true;
+    } catch { return false; }
   }
   // ---------- előkészítés: új mezők, bevétel-hónap váltás ----------
   // Igazat ad vissza, ha változtatott valamin (akkor menteni kell).
-  function prepareState() {
+  function prepareState(canSeed = true) {
     let changed = false;
     if (!state.trackingStart) { state.trackingStart = todayStr(); changed = true; }
     if (!state.plans.length) { state.plans = [{ from: weekKey(parseDay(state.trackingStart)), ...clone(PLAN_DEFAULT) }]; changed = true; }
@@ -574,6 +615,8 @@
     // A régen a kódban lévő személyes tartalom 2026-11-28-án átkerült a meglévő fiókba, a kódból
     // törölve. Itt már csak a jelzőt pótoljuk.
     if (!state.legacyMovedAt) { state.legacyMovedAt = Date.now(); changed = true; }
+    // Saját nevek: a meglévő fiókba egyszer a mostani nevek (csak ha előtte a másolat elkészült).
+    if (!state.setupSeedAt && canSeed) { state.setup = seedSetup(); state.setupSeedAt = Date.now(); changed = true; }
     const m = incomeMonthKey();
     if (!state.incomeMonth) { state.incomeMonth = m; changed = true; }
     else if (state.incomeMonth !== m) {
@@ -1689,7 +1732,9 @@
     }
     itemsLoaded = true; daysLoaded = true;
     shopState = "none"; // a demóban a „Bekapcsolás” gomb csak a memóriában költözteti át a listát
+    state.setupSeedAt = null; // a demó a meglévő fiókot mutatja: a saját nevek átállása itt is lefut
     prepareState();
+    window.__hidDemoState = () => state; // csak a helyi demóban, ellenőrzéshez
     state.plans[0].days = { 1: "Mérnöki tanulás", 2: "Edzés + nyelv", 3: "Ingatlan", 4: "Edzés + nyelv", 5: "Szabad", 6: "Mérnöki / ingatlan", 7: "Pihenés" };
     show("app");
     $("#today").textContent = fmtDate(todayStr());
