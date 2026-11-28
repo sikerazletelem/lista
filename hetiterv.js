@@ -2,7 +2,9 @@
 //
 // A Kiértékelő (laptop) írja a users/{uid}/sched dokumentumokat a vásárlási listáéval azonos
 // lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }] },
-// vaz = { vaz, note, auto } (auto: az automatikus heti tételek, app.js).
+// vaz = { vaz, note, auto } (auto: az automatikus heti tételek, app.js),
+// config = { blocks[{id, label, color, hidden}], areas[{id, label, social, hidden}] } (a fiók nevei:
+// ebből rajzol az app.js és a napi.js; az utoljára kapott marad meg, offline is).
 // Itt csak olvassuk. A kulcsot a vasarlas.js adja át (setKey), a fő kulcs nem kerül a telefonra.
 // Offline is látszik: a legutóbb látott terv a localStorage-ban marad.
 const HetiTerv = (() => {
@@ -67,9 +69,10 @@ const HetiTerv = (() => {
       }
       // A régi hetek nem kellenek a telefonon.
       const cur = monday(new Date());
-      Object.keys(all).forEach((k) => { if (k !== "vaz" && k < cur) delete all[k]; });
+      Object.keys(all).forEach((k) => { if (k !== "vaz" && k !== "config" && k < cur) delete all[k]; });
       write(all);
       render();
+      if (typeof onConfig === "function") onConfig(); // a nevek változhattak (app.js)
       if (typeof autoItems === "function") autoItems(); // az automatikus tételek listája is innen jön
     }, () => { watching = null; });
   }
@@ -80,6 +83,7 @@ const HetiTerv = (() => {
     if (!k) { stop(); localStorage.removeItem(CACHE); }
     else watch();
     render();
+    if (typeof onConfig === "function") onConfig();
   }
   function onAuth(state) { if (state && state.loggedIn) watch(); else stop(); render(); }
 
@@ -96,5 +100,14 @@ const HetiTerv = (() => {
       && Number.isInteger(a.dow) && a.dow >= 0 && a.dow <= 6 && Number.isInteger(a.hour) && a.hour >= 0 && a.hour <= 23);
   }
 
-  return { setKey, onAuth, render, auto };
+  // A fiók nevei (az utoljára kapott, ép bejegyzések), vagy null, ha még nem jött meg.
+  function config() {
+    const c = read().config;
+    if (!c || !Array.isArray(c.blocks) || !Array.isArray(c.areas)) return null;
+    const ok = (x) => x && typeof x.id === "string" && x.id && typeof x.label === "string";
+    return { blocks: c.blocks.filter(ok), areas: c.areas.filter(ok) };
+  }
+  const paired = () => !!key;
+
+  return { setKey, onAuth, render, auto, config, paired };
 })();

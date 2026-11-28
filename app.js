@@ -1,9 +1,13 @@
-const SECTIONS = [
-  { k: "mernoki", name: "Mérnöki", cls: "" },
-  { k: "ingatlanpiaci", name: "Ingatlanpiaci", cls: "re" },
-  { k: "maganeleti", name: "Magánéleti", cls: "me" },
-  { k: "napivasarlas", name: "Napi vásárlás", cls: "sh" },
-];
+// A blokkok (ágak) nevei fiókonként a Kiértékelőből jönnek (hetiterv.js, sched/config, a
+// lista-kulccsal). Párosítás előtt, és amíg az első nevek meg nem jönnek, nincs blokk: a
+// helyben tárolt tételek ilyenkor is megmaradnak, csak nem látszanak. Megszüntetett blokk
+// (hidden) nem látszik, a tételei megmaradnak.
+const COLORS = ["green", "gold", "blue", "purple", "red", "indigo", "teal", "olive"];
+let SECTIONS = [];
+const readSections = () => {
+  const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
+  return c ? c.blocks.filter((b) => !b.hidden).map((b) => ({ k: b.id, name: b.label, cls: "c-" + (COLORS.includes(b.color) ? b.color : "green") })) : [];
+};
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
 const CROSS = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const PLUS = '<svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M12 5v14M5 12h14"/></svg>';
@@ -23,16 +27,21 @@ const live = (k) => items.filter((i) => i.block === k && !i.deleted);
 const orderKey = (i) => (i.order ?? -i.updatedAt);
 
 function shell() {
-  $("#blocks").innerHTML = SECTIONS.map((s) => `
-    <section class="block ${s.cls}" id="blk-${s.k}">
-      <div class="bhead"><h2>${s.name}</h2><span class="count" id="cnt-${s.k}"></span></div>
-      <div class="list" id="list-${s.k}"></div>
-      <div class="doneBar" id="done-${s.k}"></div>
-      <form class="add" data-k="${s.k}">
-        <input type="text" enterkeyhint="done" autocomplete="off" placeholder="Új tétel…" aria-label="Új tétel: ${s.name}">
-        <button type="submit" aria-label="Hozzáadás: ${s.name}">${PLUS}</button>
+  SECTIONS = readSections();
+  const paired = typeof HetiTerv !== "undefined" && HetiTerv.paired();
+  $("#blocks").innerHTML = SECTIONS.length ? SECTIONS.map((s) => `
+    <section class="block ${s.cls}" id="blk-${esc(s.k)}">
+      <div class="bhead"><h2>${esc(s.name)}</h2><span class="count" id="cnt-${esc(s.k)}"></span></div>
+      <div class="list" id="list-${esc(s.k)}"></div>
+      <div class="doneBar" id="done-${esc(s.k)}"></div>
+      <form class="add" data-k="${esc(s.k)}">
+        <input type="text" enterkeyhint="done" autocomplete="off" placeholder="Új tétel…" aria-label="Új tétel: ${esc(s.name)}">
+        <button type="submit" aria-label="Hozzáadás: ${esc(s.name)}">${PLUS}</button>
       </form>
-    </section>`).join("");
+    </section>`).join("")
+    : `<div class="noblocks">${paired
+      ? "A blokkjaid nevei a Kiértékelőből érkeznek. Nyisd meg egyszer a Kiértékelőt a gépen, és itt megjelennek."
+      : "A blokkjaid a párosítás után jelennek meg: a Kiértékelőben (Utak → Vásárlási lista) kapott párosító kódot lent, a Vásárlási listánál add meg."}</div>`;
   document.querySelectorAll(".add").forEach((f) => f.addEventListener("submit", (e) => {
     e.preventDefault();
     const inp = $("input", f), text = inp.value.trim();
@@ -45,6 +54,7 @@ function shell() {
 }
 
 function renderBlock(k) {
+  if (!$("#list-" + k)) return; // nem látszó (megszüntetett vagy még nem ismert) blokk
   const list = live(k);
   const byOrder = (a, b) => orderKey(a) - orderKey(b);
   const open = list.filter((i) => !i.done && !i.later).sort(byOrder);
@@ -71,6 +81,14 @@ function renderBlock(k) {
     : "";
 }
 const renderAll = () => SECTIONS.forEach((s) => renderBlock(s.k));
+// hetiterv.js hívja, ha új nevek jöttek (vagy párosítás változott): csak akkor rajzol újra, ha
+// tényleg változott valami, hogy a félig beírt új tétel ne vesszen el.
+let sectionsSig = null;
+function onConfig() {
+  const sig = JSON.stringify([readSections(), typeof HetiTerv !== "undefined" && HetiTerv.paired()]);
+  if (sig !== sectionsSig) { sectionsSig = sig; shell(); renderAll(); }
+  if (typeof Napi !== "undefined") Napi.render();
+}
 
 // Módosítás: memória + IndexedDB + (ha lehet) felhő. A syncPush hívás a szinkron csatlakozási helye.
 function save(item) {
@@ -251,7 +269,7 @@ function autoItems() {
   let seen = {};
   try { seen = JSON.parse(localStorage.getItem(AUTO_SEEN)) || {}; } catch (e) {}
   const now = new Date();
-  const AUTO = typeof HetiTerv !== "undefined" ? HetiTerv.auto().filter((a) => SECTIONS.some((s) => s.k === a.block)) : [];
+  const AUTO = typeof HetiTerv !== "undefined" ? HetiTerv.auto().filter((a) => readSections().some((s) => s.k === a.block)) : [];
   AUTO.forEach((a) => {
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - a.dow + 7) % 7), a.hour);
     if (at > now) at.setDate(at.getDate() - 7); // a legutóbbi, már elmúlt időpont
@@ -267,8 +285,7 @@ function autoItems() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) autoItems(); });
 
-shell();
-renderAll();
+onConfig();
 Store.all().then((all) => { items = all.map((i) => (i.order == null ? { ...i, order: -i.updatedAt } : i)); itemsLoaded = true; autoItems(); renderAll(); syncFlush(); }).catch(() => setStatus("A helyi tár nem érhető el — a tételek nem maradnak meg."));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

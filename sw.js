@@ -20,7 +20,8 @@
 // v16: visszatéréskor az élő kapcsolat újraindul, így a gépen beírtak újratöltés nélkül megjönnek.
 // v17: Híd app és Fejlődés terület. v18: automatikus heti tételek.
 // v19: több felhasználó: a helyi adat fiókhoz kötve; az automatikus tételek a Kiértékelőből jönnek.
-const CACHE = "hid-lista-v19";
+// v20: a blokkok és a napi kártya területei a fiók neveiből (sched/config, a Kiértékelőből).
+const CACHE = "hid-lista-v20";
 const FILES = ["./", "index.html", "style.css", "store.js", "hid-crypto.js", "sync.js", "napi.js", "hetiterv.js", "vasarlas.js", "firebase-config.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

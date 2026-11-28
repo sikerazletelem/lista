@@ -13,7 +13,12 @@ const Napi = (() => {
   const PLAN = [["igen", "igen"], ["reszben", "részben"], ["nem", "nem"]];
   const TOOK = [["tarsas", "társas"], ["faradtsag", "fáradtság"], ["tuloras", "túlóra"], ["egyeb", "egyéb"]];
   const ENERGY = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]];
-  const AREAS = [["mernoki", "Mérnöki"], ["ingatlanpiaci", "Ingatlan"], ["sport", "Sport"], ["nyelv", "Nyelv"], ["jelenlet", "Jelenlét"], ["tarsas", "Társas"], ["hid", "Híd app"], ["fejlodes", "Fejlődés"]];
+  // A területek nevei fiókonként a Kiértékelőből jönnek (hetiterv.js, sched/config). Amíg nincsenek
+  // meg, a „Mire ment érdemi idő?” kérdés kimarad. social = ehhez jönnek a társas kérdések.
+  const areaConf = () => {
+    const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
+    return c ? c.areas.filter((a) => !a.hidden) : [];
+  };
   const REST = [["pihenes", "Feltöltődtem"], ["dolgoztam", "Dolgoztam"], ["menekules", "Csak menekültem"]];
   const IRANY = [["igen", "igen, az irányomba"], ["jolesett", "csak jólesett"]];
   const COST = [["ido", "idő"], ["penz", "pénz"], ["fokusz", "fókusz"]];
@@ -152,6 +157,7 @@ const Napi = (() => {
     const one = (f) => (v) => e[f] === v, many = (f) => (v) => has(f, v);
     const q = (label, body) => `<div class="q"><div class="q-l">${label}</div>${body}</div>`;
     const miss = e.plan === "reszben" || e.plan === "nem";
+    const areas = areaConf(), sa = areas.find((a) => a.social);
     el.innerHTML = `
       <section class="block napi">
         <div class="bhead"><h2>Napi kártya</h2>
@@ -161,10 +167,10 @@ const Napi = (() => {
           ${q("Ment a terv szerint az este?", opts("plan", PLAN, one("plan")))}
           ${miss ? q("Mi vitte el?", opts("took", TOOK, many("took"))) : ""}
           ${q("Energia ma <span>(1 = kimerült, 5 = tele)</span>", opts("energy", ENERGY, (v) => e.energy === v))}
-          ${q("Mire ment érdemi idő?", opts("areas", AREAS, many("areas")))}
+          ${areas.length ? q("Mire ment érdemi idő?", opts("areas", areas.map((a) => [esc(a.id), esc(a.label)]), many("areas"))) : ""}
           ${q("Napi állapot", opts("rest", REST, one("rest")))}
-          ${has("areas", "tarsas") ? `<div class="q-sub">
-            ${q("Társas: visz valamerre?", opts("irany", IRANY, one("irany")))}
+          ${sa && has("areas", sa.id) ? `<div class="q-sub">
+            ${q(`${esc(sa.label)}: visz valamerre?`, opts("irany", IRANY, one("irany")))}
             ${q("Mit vitt el sokat? <span>(nem kötelező)</span>", opts("cost", COST, many("cost")))}</div>` : ""}
           ${q(`Mire fogsz emlékezni ${yest ? "a tegnapi" : "a mai"} napból?`, `<textarea class="anchor" data-napi-text="anchor" rows="2" maxlength="300" aria-label="Horgonymondat">${esc(e.anchor || "")}</textarea>`)}
           <div class="napi-status" id="napi-status"></div>

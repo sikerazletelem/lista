@@ -6,6 +6,9 @@
   --me: #3E7CB1;  --me-tint: #E6EFF7;
   --sh: #A24B72;  --sh-tint: #F7EBF0;
   --wl: #5A5FB8;  --wl-tint: #EEEEF9;
+  --rd: #C1553D;  --rd-tint: #FBEEEA;
+  --tl: #2A8494;  --tl-tint: #E6F2F4;
+  --ol: #6F7D33;  --ol-tint: #F1F3E4;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -16,6 +19,9 @@
     --me: #85B4DA;  --me-tint: #16232F;
     --sh: #D287AC;  --sh-tint: #2E1D26;
     --wl: #A3A7EC;  --wl-tint: #1E2036;
+    --rd: #E28A70;  --rd-tint: #331E18;
+    --tl: #6CC1CE;  --tl-tint: #142B2F;
+    --ol: #B3C272;  --ol-tint: #252A14;
   }
 }
 * { box-sizing: border-box; }
@@ -38,9 +44,16 @@ h1 { font: italic 500 30px/1 Georgia, "Times New Roman", serif; margin: 0 0 16px
 
 .blocks { display: flex; flex-direction: column; gap: 16px; }
 .block { --c: var(--eng); --t: var(--eng-tint); background: var(--surface); border: 2px solid var(--c); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
-.block.re { --c: var(--re); --t: var(--re-tint); }
-.block.me { --c: var(--me); --t: var(--me-tint); }
-.block.sh { --c: var(--sh); --t: var(--sh-tint); }
+/* a blokk színe a fiók beállításából jön (sched/config): c-green … c-olive */
+.block.c-green { --c: var(--eng); --t: var(--eng-tint); }
+.block.c-gold { --c: var(--re); --t: var(--re-tint); }
+.block.c-blue { --c: var(--me); --t: var(--me-tint); }
+.block.c-purple { --c: var(--sh); --t: var(--sh-tint); }
+.block.c-indigo { --c: var(--wl); --t: var(--wl-tint); }
+.block.c-red { --c: var(--rd); --t: var(--rd-tint); }
+.block.c-teal { --c: var(--tl); --t: var(--tl-tint); }
+.block.c-olive { --c: var(--ol); --t: var(--ol-tint); }
+.noblocks { padding: 14px 16px; border: 1.5px dashed var(--border); border-radius: 14px; font-size: 14px; color: var(--muted); background: var(--surface); }
 
 .bhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--t); }
 .bhead h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--c); }
