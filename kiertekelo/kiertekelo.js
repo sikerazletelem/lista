@@ -351,17 +351,20 @@
   $("#backupBtn").onclick = async () => {
     const btn = $("#backupBtn");
     if (btn.disabled || !privateKey && !DEMO) return;
+    const p = (n) => String(n).padStart(2, "0"), d = new Date();
+    const name = `hid-adatmentes_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
+    // A mentési ablakot a kattintás pillanatában kell kérni (később a böngésző már nem engedi),
+    // ezért előbb a hely, utána az adatok összegyűjtése.
+    let handle = null;
+    if (window.showSaveFilePicker) {
+      try { handle = await showSaveFilePicker({ id: "hid-mentes", suggestedName: name, types: [{ description: "Híd adatmentés", accept: { "application/json": [".json"] } }] }); }
+      catch (e) { if (e && e.name === "AbortError") return; handle = null; } // mégse → kilép; más hiba → sima letöltés
+    }
     btn.disabled = true; btn.textContent = "Mentés készül…";
     try {
       const data = await buildBackup();
-      const p = (n) => String(n).padStart(2, "0"), d = new Date();
-      const name = `hid-adatmentes_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      if (window.showSaveFilePicker) {
-        // A böngésző megjegyzi a legutóbb választott mappát (pl. Hid-lista\_mentes\adatok).
-        let handle;
-        try { handle = await showSaveFilePicker({ id: "hid-mentes", suggestedName: name, types: [{ description: "Híd adatmentés", accept: { "application/json": [".json"] } }] }); }
-        catch { return; } // mégse
+      if (handle) {
         const w = await handle.createWritable(); await w.write(blob); await w.close();
       } else {
         const a = document.createElement("a");
