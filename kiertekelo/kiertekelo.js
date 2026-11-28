@@ -25,17 +25,6 @@
   const TAB_KEY = "hid-kiert-tab";
   const INCOME_RESET_DAY = 5; // ekkor nullázódik a havi bevétel; az addigi összeg az előző hónapé
   const REPORT_DAY = 0, REPORT_HOUR = 16; // vasárnap 16:00
-  // Egyszeri átköltöztetés (2026-11-28): ezek régen a kódban voltak, mostantól fiókonként az
-  // adatban élnek. Csak a 2026-11-28 előtt létrehozott fiók kapja meg őket (legacyMovedAt), új fiók
-  // üresen indul. Ha a meglévő fiókban már átállt, ez a blokk törölhető (ALLAPOT: Emlékeztetők).
-  const LEGACY = {
-    reminder: "Nézz meg egy Audi A7-et, nézd az elejét. Emlékezz: csak te vagy valójában. Semmi nem fix — társ, család, nem vagyunk egyformák, ha igen, az is csak időszakos. Valójában csak te vagy…",
-    planNote: "A blokkok a napi 8 órás munkaidőn felül értendők (általában 8:30–17:00).",
-    autoItems: [
-      { id: "kaja", block: "maganeleti", text: "Kaja rendelés", dow: 5, hour: 20 },
-      { id: "hetiterv", block: "maganeleti", text: "Heti tervezés", dow: 7, hour: 8 },
-    ],
-  };
 
   const DEFAULT_STATE = {
     identity: "",
@@ -514,15 +503,9 @@
       state.jelenlet1At = Date.now();
       changed = true;
     }
-    if (!state.legacyMovedAt) {
-      // Egyszeri: a régen a kódban lévő személyes tartalom átkerül ebbe a fiókba (csak meglévő fióknál fut,
-      // új fiók létrehozásakor a jelző már be van állítva).
-      if (!state.mediumGoalReminder) state.mediumGoalReminder = LEGACY.reminder;
-      if (!state.planNote) state.planNote = LEGACY.planNote;
-      if (!state.autoItems.length) state.autoItems = clone(LEGACY.autoItems);
-      state.legacyMovedAt = Date.now();
-      changed = true;
-    }
+    // A régen a kódban lévő személyes tartalom 2026-11-28-án átkerült a meglévő fiókba, a kódból
+    // törölve. Itt már csak a jelzőt pótoljuk.
+    if (!state.legacyMovedAt) { state.legacyMovedAt = Date.now(); changed = true; }
     const m = incomeMonthKey();
     if (!state.incomeMonth) { state.incomeMonth = m; changed = true; }
     else if (state.incomeMonth !== m) {
