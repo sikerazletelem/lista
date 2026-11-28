@@ -241,10 +241,8 @@ document.addEventListener("keydown", (e) => {
 // tetejére. Hetente egyszer (helyi jelölő + egyedi azonosító), és csak WINDOW_DAYS napig
 // pótolja: ha egész hétvégén nem nyitod meg, a régi már nem jön elő. Ha az előző heti még
 // nyitott, nem tesz mellé újat. dow: 0 = vasárnap … 6 = szombat.
-const AUTO = [
-  { key: "kaja", block: "maganeleti", text: "Kaja rendelés", dow: 5, hour: 20 },
-  { key: "hetiterv", block: "maganeleti", text: "Heti tervezés", dow: 0, hour: 8 },
-];
+// A lista fiókonként a Kiértékelőben állítható (Heti → Heti terv beállítása), és a heti tervvel
+// jön át (hetiterv.js, a lista-kulccsal); párosítás nélkül nincs automatikus tétel.
 const AUTO_SEEN = "hid-auto-tetelek", WINDOW_DAYS = 3;
 const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 let itemsLoaded = false;
@@ -253,6 +251,7 @@ function autoItems() {
   let seen = {};
   try { seen = JSON.parse(localStorage.getItem(AUTO_SEEN)) || {}; } catch (e) {}
   const now = new Date();
+  const AUTO = typeof HetiTerv !== "undefined" ? HetiTerv.auto().filter((a) => SECTIONS.some((s) => s.k === a.block)) : [];
   AUTO.forEach((a) => {
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - a.dow + 7) % 7), a.hour);
     if (at > now) at.setDate(at.getDate() - 7); // a legutóbbi, már elmúlt időpont
@@ -279,6 +278,23 @@ let syncLoginOpen = false;
 function renderSync(state) {
   const el = $("#sync");
   if (!hasSync()) { el.innerHTML = ""; return; }
+  // Másik fiók lépett be ezen a telefonon: a szinkron szünetel, a helyi adatok rejtve.
+  document.body.classList.toggle("foreign", !!(state && state.foreign));
+  if (state && state.foreign) {
+    el.innerHTML = `
+      <div class="foreign-box">
+        <p>Bejelentkezve: <b>${esc(state.email)}</b>. Ezen a telefonon egy másik fiók adatai vannak, ezért a szinkron szünetel.</p>
+        <p id="foreignInfo"></p>
+        <div><button data-sync="wipe" class="wipe">A másik fiók adatainak törlése erről a telefonról</button> <button data-sync="out">Kijelentkezés</button></div>
+      </div>`;
+    Sync.foreignPending().then((n) => {
+      const i = $("#foreignInfo");
+      if (i) i.textContent = n
+        ? `${n} változás még nem ment fel a másik fiókba, törléskor ezek elvesznek. Ha ez gond, előbb jelentkezz ki, és lépj be a másik fiókkal, hogy felmenjenek.`
+        : "Ami itt van, az már fent van a másik fiókban, onnan a törlés után sem tűnik el.";
+    });
+    return;
+  }
   if (state && state.loggedIn) {
     syncLoginOpen = false;
     el.innerHTML = `Bejelentkezve: ${esc(state.email)} · <button data-sync="out">Kijelentkezés</button>`;
@@ -318,6 +334,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   if (t.dataset.sync === "open") { syncLoginOpen = true; renderSync({ loggedIn: false }); }
   else if (t.dataset.sync === "out") { Sync.logout(); }
+  else if (t.dataset.sync === "wipe") { if (confirm("Törlöd a másik fiók adatait erről a telefonról? A felhőben lévő adataihoz ez nem nyúl.")) Sync.wipeLocal(); }
 });
 window.addEventListener("online", syncFlush);
 try {

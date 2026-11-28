@@ -15,8 +15,6 @@
 // bejelölöd a „ne kérje újra” opciót, a (nem exportálható) kulcs 30 napig ennek a
 // böngészőnek az IndexedDB-jében marad; a Zárolás gomb ezt is törli.
 (() => {
-  const THRESHOLDS = { MIN: 500000, MID_LOW: 600000, MID_HIGH: 800000, BIG: 1000000 };
-  const SCALE_MAX = 1300000;
   const REMINDER_DELAY_DAYS = 14;
   const RELATIONSHIP_SWITCH_DAYS = 70;
   // Telefonon (a böngészőben megnyitva) rövidebb a tétlenségi zár, és nincs „30 napig” megjegyzés.
@@ -27,8 +25,17 @@
   const TAB_KEY = "hid-kiert-tab";
   const INCOME_RESET_DAY = 5; // ekkor nullázódik a havi bevétel; az addigi összeg az előző hónapé
   const REPORT_DAY = 0, REPORT_HOUR = 16; // vasárnap 16:00
-  const SKODA_REMINDER =
-    "Nézz meg egy Audi A7-et, nézd az elejét. Emlékezz: csak te vagy valójában. Semmi nem fix — társ, család, nem vagyunk egyformák, ha igen, az is csak időszakos. Valójában csak te vagy…";
+  // Egyszeri átköltöztetés (2026-11-28): ezek régen a kódban voltak, mostantól fiókonként az
+  // adatban élnek. Csak a 2026-11-28 előtt létrehozott fiók kapja meg őket (legacyMovedAt), új fiók
+  // üresen indul. Ha a meglévő fiókban már átállt, ez a blokk törölhető (ALLAPOT: Emlékeztetők).
+  const LEGACY = {
+    reminder: "Nézz meg egy Audi A7-et, nézd az elejét. Emlékezz: csak te vagy valójában. Semmi nem fix — társ, család, nem vagyunk egyformák, ha igen, az is csak időszakos. Valójában csak te vagy…",
+    planNote: "A blokkok a napi 8 órás munkaidőn felül értendők (általában 8:30–17:00).",
+    autoItems: [
+      { id: "kaja", block: "maganeleti", text: "Kaja rendelés", dow: 5, hour: 20 },
+      { id: "hetiterv", block: "maganeleti", text: "Heti tervezés", dow: 7, hour: 8 },
+    ],
+  };
 
   const DEFAULT_STATE = {
     identity: "",
@@ -56,32 +63,18 @@
     jelenlet1At: null,       // mikor állt át a Jelenlét heti célja 1-re (egyszeri átállás)
     offDays: {},             // kiesett napok (betegség stb.): { nap: true }; a célok ezekkel arányosan kisebbek
     alerts: { healthDays: 30, idleWeeks: 2, relWeeks: 2 },
+    // --- fiókonkénti beállítások (2026-11-28, korábban a kódban) ---
+    thresholds: { min: 500000, midLow: 600000, midHigh: 800000, big: 1000000 }, // havi bevételi küszöbök (Ft)
+    mediumGoalReminder: "", // a köztes cél elérése után 14 nappal megjelenő emlékeztető
+    planNote: "",           // megjegyzés a heti tervhez (a telefonon is látszik)
+    autoItems: [],          // automatikus heti tételek a telefonon: [{ id, block, text, dow: 1–7, hour }]
+    legacyMovedAt: null,    // mikor került át a fenti tartalom a kódból ebbe a fiókba (egyszeri)
   };
 
-  // A heti terv = a heti váz (a „heti rendszer” Excel szerint, a Kiértékelőben átírható).
-  // Minden hét ütemezése ebből indul, és hetente felülírható (state.weekPlans).
-  const VAZ_EXCEL = {
-    1: "~2 óra szakdolgozat",
-    2: "Edzés + tandem",
-    3: "~1,5-2 óra mérnöki tanulás",
-    4: "Edzés + könnyed nyelv",
-    5: "ingatlan projekt",
-    6: "Szakdoga - mérnöki / ingatlan annak függvényében melyik projekt megy jobban mit hozott a hét",
-    7: "pihenés",
-  };
-  const WORK_NOTE = "A blokkok a napi 8 órás munkaidőn felül értendők (általában 8:30–17:00).";
-  // Az okt. 12-i hét, ahogy a felhasználó megadta (egyszer kerül be, ha arra a hétre még nincs semmi).
-  const FIRST_WEEK = ["2026-10-12", {
-    1: { blokk: "Vacsi + heti tervezés", kimenet: "suli; szakdoga; ingatlan" },
-    2: { blokk: "Edzés + tandem", kimenet: "" },
-    3: { blokk: "fodrász + 2 óra ingatlan", kimenet: "árazás átfut, eladási terv összeállít" },
-    4: { blokk: "Edzés + pénzügyi meet", kimenet: "" },
-    5: { blokk: "céges progi", kimenet: "" },
-    6: { blokk: "ingatlan lezár meghirdet", kimenet: "pontok a szerda után alakulnak ki" },
-    7: { blokk: "pihenés/szakdoga", kimenet: "Szakdolgozat: téma végleges, határidő és ütemezés tisztázva a konzulenssel" },
-  }];
+  // A heti terv = a heti váz (a Kiértékelőben írható át), minden hét ebből indul, és hetente
+  // felülírható (state.weekPlans). Új fiók üres vázzal indul.
   const PLAN_DEFAULT = {
-    days: { ...VAZ_EXCEL },
+    days: { 1: "", 2: "", 3: "", 4: "", 5: "", 6: "", 7: "" },
     targets: { mernoki: 2, ingatlanpiaci: 1, sport: 2, nyelv: 2, jelenlet: 1, tarsas: 2 },
     socialDays: [5, 6, 7],
   };
@@ -184,7 +177,9 @@
   // Ezres tagolás szóközzel (550000 → "550 000"); 0 vagy üres → üres mező.
   const fmtThousands = (n) => (Number(n) ? String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, " ") : "");
   const daysSince = (s) => (s ? Math.round((new Date(todayStr() + "T00:00:00") - new Date(s + "T00:00:00")) / 86400000) : null);
-  const pct = (v) => Math.min(100, Math.max(0, (v / SCALE_MAX) * 100));
+  // A bevételi sáv a nagy cél 130%-áig ér.
+  const T = () => state.thresholds;
+  const pct = (v) => Math.min(100, Math.max(0, (v / (Math.max(1, Number(T().big) || 0) * 1.3)) * 100));
   function weekKey(d = new Date()) {
     const m = new Date(d);
     m.setDate(d.getDate() + ((d.getDay() === 0 ? -6 : 1) - d.getDay()));
@@ -353,8 +348,7 @@
       if (key !== privateKey || snap.metadata.hasPendingWrites) return;
       if (!snap.exists) {
         if (state) return;
-        state = clone(DEFAULT_STATE);
-        state.relationships.startDate = todayStr();
+        state = freshState();
         prepareState();
         timing.state = "új, üres állapot";
         render(); scheduleSave();
@@ -494,30 +488,39 @@
     const editedThisWeek = list.filter((i) => !i.later && i.updatedAt && Date.now() - i.updatedAt <= 7 * 86400000).length;
     return { open, later, total: list.length, doneCount: list.filter((i) => i.done).length, editedThisWeek };
   }
+  // Új fiók: üres állapot, a régi egyszeri átállások nélkül.
+  function freshState() {
+    const st = clone(DEFAULT_STATE), now = Date.now();
+    st.relationships.startDate = todayStr();
+    st.vazExcelAt = now; st.jelenlet1At = now; st.legacyMovedAt = now;
+    return st;
+  }
   // ---------- előkészítés: új mezők, bevétel-hónap váltás ----------
   // Igazat ad vissza, ha változtatott valamin (akkor menteni kell).
   function prepareState() {
     let changed = false;
     if (!state.trackingStart) { state.trackingStart = todayStr(); changed = true; }
     if (!state.plans.length) { state.plans = [{ from: weekKey(parseDay(state.trackingStart)), ...clone(PLAN_DEFAULT) }]; changed = true; }
-    if (!state.vazExcelAt) {
-      // Egyszeri átállás: a heti terv esti sorai az Excel-vázat veszik át, ettől a héttől (a korábbi hetek a régi tervükhöz mérődnek).
+    // Régi egyszeri átállások (heti váz az Excelből, Jelenlét 2 → 1): a meglévő fiókban már
+    // lefutottak, az eredményük az adatban van. Itt már csak a jelzőt pótoljuk.
+    if (!state.vazExcelAt) { state.vazExcelAt = Date.now(); changed = true; }
+    if (!state.jelenlet1At) {
       const cur = weekKey();
       let p = state.plans[state.plans.length - 1];
-      if (p.from < cur) { p = { ...clone(p), from: cur }; state.plans.push(p); }
-      p.days = { ...VAZ_EXCEL };
-      const [w, days] = FIRST_WEEK;
-      if (!state.weekPlans[w]) state.weekPlans[w] = clone(days);
-      state.vazExcelAt = Date.now();
+      if (p.targets.jelenlet !== 1) {
+        if (p.from < cur) { p = { ...clone(p), from: cur }; state.plans.push(p); }
+        p.targets = { ...p.targets, jelenlet: 1 };
+      }
+      state.jelenlet1At = Date.now();
       changed = true;
     }
-    if (!state.jelenlet1At) {
-      // Egyszeri átállás: a Jelenlét heti célja 2 → 1, ettől a héttől (a korábbi hetek a régi célhoz mérődnek).
-      const cur = weekKey();
-      let p = state.plans[state.plans.length - 1];
-      if (p.from < cur) { p = { ...clone(p), from: cur }; state.plans.push(p); }
-      p.targets = { ...p.targets, jelenlet: 1 };
-      state.jelenlet1At = Date.now();
+    if (!state.legacyMovedAt) {
+      // Egyszeri: a régen a kódban lévő személyes tartalom átkerül ebbe a fiókba (csak meglévő fióknál fut,
+      // új fiók létrehozásakor a jelző már be van állítva).
+      if (!state.mediumGoalReminder) state.mediumGoalReminder = LEGACY.reminder;
+      if (!state.planNote) state.planNote = LEGACY.planNote;
+      if (!state.autoItems.length) state.autoItems = clone(LEGACY.autoItems);
+      state.legacyMovedAt = Date.now();
       changed = true;
     }
     const m = incomeMonthKey();
@@ -913,7 +916,9 @@
         const cur = weekKey(), now = Date.now(), ref = userRef().collection("sched");
         // A kiesett napok is átmennek (off), a telefon csak megjeleníti őket.
         const docs = [cur, addDays(cur, 7)].map((w) => [w, { week: w, rows: weekSchedule(w).map((r, i) => (state.offDays[addDays(w, i)] ? { ...r, off: true } : r)) }]);
-        docs.push(["vaz", { vaz: planFor(cur).days, note: WORK_NOTE }]);
+        // auto: a telefon automatikus heti tételei (ott dow: 0 = vasárnap … 6 = szombat).
+        const auto = state.autoItems.filter((a) => a.text && a.text.trim()).map((a) => ({ key: a.id, block: a.block, text: a.text.trim(), dow: a.dow % 7, hour: a.hour }));
+        docs.push(["vaz", { vaz: planFor(cur).days, note: state.planNote || "", auto }]);
         await Promise.all(docs.map(async ([id, body]) => ref.doc(id).set({ updatedAt: now, blob: await HidCrypto.sealObj(listKey, body) })));
       } catch { /* következő szerkesztéskor újra próbálja */ }
     }, 800);
@@ -985,10 +990,10 @@
   const weekRange = (monday) => `${fmtShort(monday)} – ${fmtShort(addDays(monday, 6))}`;
   const latestReport = () => Object.values(state.reports).sort((a, b) => (a.week < b.week ? 1 : -1))[0] || null;
   function incomeLevel(n) {
-    if (n < THRESHOLDS.MIN) return `a minimum (${fmtHUF(THRESHOLDS.MIN)}) alatt`;
-    if (n < THRESHOLDS.MID_LOW) return "a minimum felett, a köztes sáv alatt";
-    if (n <= THRESHOLDS.MID_HIGH) return "a köztes sávban";
-    if (n < THRESHOLDS.BIG) return "a köztes sáv felett";
+    if (n < T().min) return `a minimum (${fmtHUF(T().min)}) alatt`;
+    if (n < T().midLow) return "a minimum felett, a köztes sáv alatt";
+    if (n <= T().midHigh) return "a köztes sávban";
+    if (n < T().big) return "a köztes sáv felett";
     return "elérte a nagy célt";
   }
 
@@ -1056,7 +1061,7 @@
           <span class="font-data">${label ? `<b>${label}</b> · ` : ""}${weekRange(w)}</span>
           <button class="icon-btn" data-act="wpWeek" data-v="7" aria-label="Következő hét">›</button></div></div>
       ${scheduleTableHtml(w, weekSchedule(w), !IS_PHONE, offIn(weekDays(w)))}
-      <div class="between" style="margin-top:10px"><span class="small">${WORK_NOTE}</span>
+      <div class="between" style="margin-top:10px"><span class="small">${esc(state.planNote || "")}</span>
         ${!IS_PHONE && edited ? `<button class="link" data-act="wpReset">Visszaállítás az alapvázra</button>` : ""}</div>
     </div>`;
   }
@@ -1074,7 +1079,26 @@
       <div class="kicker" style="margin-top:18px">Heti cél: hány napon jusson rá idő</div><div class="grid3">${targets}</div>
       <div class="kicker" style="margin-top:18px">Tervezett társas napok</div><div class="opts">${social}</div>
       <div class="kicker" style="margin-top:18px">Jelzések</div><div class="stack tight">${al}</div>
+      <div class="kicker" style="margin-top:18px">Megjegyzés a heti tervhez</div>
+      <p class="small" style="margin:0 0 8px">A heti terv alatt és a telefonon is látszik.</p>
+      <textarea class="field-input" rows="2" data-field="planNote" placeholder="pl. a blokkok a munkaidőn felül értendők">${esc(state.planNote || "")}</textarea>
+      <div class="kicker" style="margin-top:18px">Automatikus heti tételek a telefonon</div>
+      <p class="small" style="margin:0 0 8px">A megadott nap és óra után, amikor először megnyitod a telefonos appot, a tétel a blokk tetejére kerül. Hetente egyszer; ha az előző még nyitott, nem tesz mellé újat. A párosított telefonon működik.</p>
+      ${autoEditorHtml()}
     </details>`;
+  }
+  function autoEditorHtml() {
+    const opt = (list, cur) => list.map(([v, l]) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`).join("");
+    const blocks = BLOCKS.map((b) => [b.k, b.label]), days = Object.entries(WEEKDAYS);
+    const rows = state.autoItems.map((a) => `<div class="auto-row">
+        <input class="field-input" data-auto="${a.id}|text" value="${esc(a.text)}" placeholder="a tétel szövege" aria-label="Tétel szövege">
+        <select class="field-input" data-auto="${a.id}|block" aria-label="Blokk">${opt(blocks, a.block)}</select>
+        <select class="field-input" data-auto="${a.id}|dow" aria-label="Nap">${opt(days, a.dow)}</select>
+        <label class="auto-h"><input type="number" min="0" max="23" class="field-input font-data" data-auto="${a.id}|hour" value="${a.hour}" aria-label="Óra"><span>óra</span></label>
+        <button class="icon-btn" data-act="autoDel" data-id="${a.id}" aria-label="Törlés">${icon("trash", "icon icon-sm")}</button>
+      </div>`).join("");
+    return `<div class="stack tight">${rows || `<div class="empty">Nincs automatikus tétel.</div>`}</div>
+      <button class="link" data-act="autoAdd" style="margin-top:8px">+ Új automatikus tétel</button>`;
   }
 
   const VIEWS = {
@@ -1099,15 +1123,15 @@
         ${card(`${eyebrow(`Havi bevétel a küszöbökhöz képest · ${fmtMonth(state.incomeMonth)}`)}
           <div class="incbar">
             <div style="left:0;width:${pct(D.totalIncome)}%;background:var(--c-green);opacity:.85"></div>
-            <div class="inc-mid" style="left:${pct(THRESHOLDS.MID_LOW)}%;width:${pct(THRESHOLDS.MID_HIGH) - pct(THRESHOLDS.MID_LOW)}%"></div>
-            <div style="left:${pct(THRESHOLDS.MIN)}%;width:2px;background:var(--c-danger)"></div>
-            <div style="left:${pct(THRESHOLDS.BIG)}%;width:2px;background:var(--ink)"></div>
+            <div class="inc-mid" style="left:${pct(T().midLow)}%;width:${pct(T().midHigh) - pct(T().midLow)}%"></div>
+            <div style="left:${pct(T().min)}%;width:2px;background:var(--c-danger)"></div>
+            <div style="left:${pct(T().big)}%;width:2px;background:var(--ink)"></div>
           </div>
-          <div class="inc-legend font-data"><span>0</span><span>min. ${fmtHUF(THRESHOLDS.MIN)}</span><span class="inc-mid-l">köztes ${fmtHUF(THRESHOLDS.MID_LOW)}–${fmtHUF(THRESHOLDS.MID_HIGH)}</span><span>nagy cél ${fmtHUF(THRESHOLDS.BIG)}</span></div>
+          <div class="inc-legend font-data"><span>0</span><span>min. ${fmtHUF(T().min)}</span><span class="inc-mid-l">köztes ${fmtHUF(T().midLow)}–${fmtHUF(T().midHigh)}</span><span>nagy cél ${fmtHUF(T().big)}</span></div>
           <div class="inc-total">Jelenlegi összeg: ${fmtHUF(D.totalIncome)}</div>`)}
         ${card(eyebrow("Mai állapot") + restDisplay(D.restToday))}
         ${D.mgs.achieved && D.mgDays !== null && D.mgDays < REMINDER_DELAY_DAYS ? card(`<div class="celebrate">${icon("party")} Ezt megcsináltad, élvezd ki.</div>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
-        ${D.mgs.achieved && D.mgDays !== null && D.mgDays >= REMINDER_DELAY_DAYS ? card(`<p class="reminder">${esc(SKODA_REMINDER)}</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
+        ${D.mgs.achieved && D.mgDays !== null && D.mgDays >= REMINDER_DELAY_DAYS && state.mediumGoalReminder ? card(`<p class="reminder">${esc(state.mediumGoalReminder)}</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
       </div>`;
     },
 
@@ -1120,7 +1144,9 @@
           <div class="card-foot">${!D.mgs.achieved
             ? `<button class="btn btn-gold" data-act="mgDone">${icon("check", "icon icon-sm")} Elértem a köztes célt</button>`
             : `<div class="between"><span class="small">Elérve: ${fmtDate(D.mgs.achievedDate)} (${D.mgDays} napja)</span><button class="link" data-act="mgUndo">Visszavonás</button></div>`}
-          </div>`)}
+          </div>
+          <div class="kicker" style="margin-top:16px">Emlékeztető az elérés után ${REMINDER_DELAY_DAYS} nappal <span class="small">(nem kötelező)</span></div>
+          ${ta("mediumGoalReminder", 3, "Mit mondjon neked az app, amikor az ünneplés lejárt?")}`)}
       </div>`;
     },
 
@@ -1195,16 +1221,20 @@
           <button class="icon-btn" data-act="wishDel" data-id="${w.id}" aria-label="Törlés">${icon("trash", "icon icon-sm")}</button>
         </div>`).join("") : `<div class="empty">Még nincs tétel a listán.</div>`;
       return `<div class="stack">
-        ${card(eyebrow("Vásárlási lista", "blue") + `<p class="desc">Ruhák, cipők, asztal, csuklótáska… nem sürgős, de a terv része. Pipálható és szerkeszthető; a kész tételek a lista aljára kerülnek.</p>
+        ${card(eyebrow("Vásárlási lista", "blue") + `<p class="desc">Nagyobb, nem sürgős vásárlások, amik a terv részei. Pipálható és szerkeszthető; a kész tételek a lista aljára kerülnek.</p>
           ${shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : `<div class="stack tight wish-list">${wishes}</div><div id="wishTotal">${wishTotalHtml()}</div>${addRow("wish", "új tétel… (pl. téli cipő)", "blue")}`}
           ${shopBoxHtml()}`, "blue")}
         ${card(eyebrow("Nagyobb célok lebontása", "purple") + `<p class="desc">Ide írd le, hogyan bontod le a nagy és köztes célt konkrét, sorban követhető lépésekre.</p>
-          <textarea class="field-input" rows="6" data-field="bigGoalsBreakdown" placeholder="pl. 1) diploma megszerzése → 2) projektvezetői váltás → 3) …">${esc(state.bigGoalsBreakdown)}</textarea>`, "purple")}
+          <textarea class="field-input" rows="6" data-field="bigGoalsBreakdown" placeholder="pl. 1) … → 2) … → 3) …">${esc(state.bigGoalsBreakdown)}</textarea>`, "purple")}
         ${card(eyebrow("Havi bevétel bevitele") + `<div class="two">
           <label class="lbl">Mérnöki (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="income.mernoki" value="${fmtThousands(state.income.mernoki)}" placeholder="0"></label>
           <label class="lbl">Ingatlanpiaci (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="income.ingatlanpiaci" value="${fmtThousands(state.income.ingatlanpiaci)}" placeholder="0"></label></div>
           <p class="small" style="margin:10px 0 0">Ez a(z) ${fmtMonth(state.incomeMonth)} bevétele. Minden hónap ${INCOME_RESET_DAY}-én nullázódik, az addigi összeg az előző hónaphoz mentődik.</p>
-          ${incomeHistoryHtml()}`)}
+          ${incomeHistoryHtml()}
+          <details class="thr"><summary class="small">Küszöbök beállítása (havi nettó)</summary><div class="grid4">
+            ${[["min", "Minimum"], ["midLow", "Köztes sáv alja"], ["midHigh", "Köztes sáv teteje"], ["big", "Nagy cél"]].map(([k, l]) =>
+              `<label class="lbl">${l} (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="thresholds.${k}" value="${fmtThousands(T()[k])}" placeholder="0"></label>`).join("")}
+          </div></details>`)}
       </div>`;
     },
 
@@ -1247,7 +1277,7 @@
           <div class="pills">${st.map(([v, l]) => `<button class="pill${i.status === v ? " on" : ""}" data-act="ideaStatus" data-id="${i.id}" data-v="${v}">${l}</button>`).join("")}</div></div>
         </div>`).join("") : `<div class="empty">Még nincs rögzített ötlet.</div>`;
       return `<div class="stack">${card(eyebrow(icon("bulb", "icon icon-sm") + " Ötletláda — parkoló", "gold") + `<p class="desc">Ide kerül minden mellékirányú ötlet, amit még nem kell eldönteni — csak rögzíteni, dátummal. Később, elég adat vagy tapasztalat birtokában visszanézhető és értékelhető. Ez a védelmi funkció az irányváltogatós minta ellen: az impulzus ne azonnal új irányba vigyen, hanem ide, parkolóba.</p>
-        ${addRow("idea", "új ötlet rögzítése… (pl. BIM/Revit-edukáció kiszervezése)", "gold")}<div class="stack tight" style="margin-top:16px">${list}</div>`, "gold")}</div>`;
+        ${addRow("idea", "új ötlet rögzítése…", "gold")}<div class="stack tight" style="margin-top:16px">${list}</div>`, "gold")}</div>`;
     },
 
     notes() {
@@ -1289,12 +1319,12 @@
     document.body.style.backgroundColor = bg;
     $("#tabs").innerHTML = TABS.map((t) => `<button class="tab-btn${tab === t.k ? " active" : ""}" data-act="go" data-v="${t.k}">${icon(t.icon, "icon icon-sm")} ${t.label}</button>`).join("");
     const active = document.activeElement;
-    const focusKey = active && (active.dataset.field || active.dataset.addInput || active.dataset.wish || active.dataset.money || active.dataset.wp);
+    const focusKey = active && (active.dataset.field || active.dataset.addInput || active.dataset.wish || active.dataset.money || active.dataset.wp || active.dataset.auto);
     const pos = focusKey && active.selectionStart;
     $("#view").innerHTML = VIEWS[tab](D);
     $("#importBtn").parentElement.hidden = !!state.importedAt; // egyszeri: átvétel után eltűnik
     if (focusKey) {
-      const n = $(`[data-field="${focusKey}"],[data-add-input="${focusKey}"],[data-wish="${focusKey}"],[data-money="${focusKey}"],[data-wp="${focusKey}"]`);
+      const n = $(`[data-field="${focusKey}"],[data-add-input="${focusKey}"],[data-wish="${focusKey}"],[data-money="${focusKey}"],[data-wp="${focusKey}"],[data-auto="${focusKey}"]`);
       if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} }
     }
     renderTiming();
@@ -1390,6 +1420,8 @@
         }
         break;
       }
+      case "autoAdd": mutate((s) => { s.autoItems.push({ id: newId(), block: "maganeleti", text: "", dow: 7, hour: 8 }); }); break;
+      case "autoDel": if (confirm("Törlöd ezt az automatikus tételt? (A telefonon már bekerült tételek maradnak.)")) { mutate((s) => { s.autoItems = s.autoItems.filter((x) => x.id !== id); }); mirrorSched(); } break;
       case "mgDone": mutate((s) => { s.mediumGoalStatus = { achieved: true, achievedDate: todayStr() }; }); break;
       case "mgUndo": mutate((s) => { s.mediumGoalStatus = { achieved: false, achievedDate: null }; }); break;
       case "wishToggle": Wish.toggle(id); break;
@@ -1422,6 +1454,17 @@
         for (let i = 0; i < path.length - 1; i++) cur = cur[path[i]];
         cur[path.at(-1)] = t.type === "number" ? (t.value === "" ? 0 : Number(t.value)) : t.value;
       }, false);
+      if (t.dataset.field === "planNote") mirrorSched();
+    } else if (t.dataset.auto) {
+      const [aid, f] = t.dataset.auto.split("|");
+      mutate((s) => {
+        const a = s.autoItems.find((x) => x.id === aid);
+        if (!a) return;
+        if (f === "hour") a.hour = Math.max(0, Math.min(23, Math.round(Number(t.value) || 0)));
+        else if (f === "dow") a.dow = Number(t.value);
+        else a[f] = t.value;
+      }, false);
+      mirrorSched();
     } else if (t.dataset.money) {
       // Csak számjegyet tartunk meg, és gépelés közben ezresekre tagoljuk; a kurzor a helyén marad.
       const digitsBefore = t.value.slice(0, t.selectionStart).replace(/\D/g, "").length;
@@ -1560,8 +1603,10 @@
 
   // ---------- helyi demó (csak localhost/#demo; nincs Firebase, nincs mentés) ----------
   if (DEMO) {
-    state = clone(DEFAULT_STATE);
-    state.relationships.startDate = todayStr();
+    state = freshState();
+    state.planNote = "Példa megjegyzés a heti tervhez.";
+    state.mediumGoalReminder = "Példa emlékeztető.";
+    state.autoItems = [{ id: "a1", block: "maganeleti", text: "Heti tervezés", dow: 7, hour: 8 }];
     state.health.items = [{ id: "h1", label: "Térd — felülvizsgálat", lastAddressed: null }, { id: "h2", label: "Rendszeres testmozgás", lastAddressed: todayStr() }];
     state.presence.items = [{ id: "p1", label: "A pillanatok tényleges megélése" }];
     state.ideas = [{ id: "i1", text: "Példa ötlet", date: todayStr(), status: "parkolva" }];
@@ -1570,7 +1615,7 @@
     const now = Date.now();
     [["mernoki", "Árajánlat", false], ["mernoki", "Terv átnézése", false], ["mernoki", "Kész dolog", true], ["ingatlanpiaci", "Hirdetés", false], ["maganeleti", "Bevásárlás", false], ["napivasarlas", "Tej", false], ["napivasarlas", "Kenyér", false], ["napivasarlas", "Tojás", false]]
       .forEach(([block, text, done], i) => items.set("d" + i, { id: "d" + i, block, text, done, deleted: false, updatedAt: now - i * 3600000 }));
-    items.set("dl", { id: "dl", block: "mernoki", text: "Feri Revit", done: false, deleted: false, later: true, note: "Feri jelez, ha kell", updatedAt: now - 86400000 });
+    items.set("dl", { id: "dl", block: "mernoki", text: "Egyeztetés", done: false, deleted: false, later: true, note: "választ várok", updatedAt: now - 86400000 });
     // Kitalált napi kártyák az elmúlt 4 hétre (mintha a telefonról jöttek volna).
     const today = todayStr();
     state.trackingStart = addDays(weekKey(), -21);
@@ -1594,6 +1639,7 @@
     itemsLoaded = true; daysLoaded = true;
     shopState = "none"; // a demóban a „Bekapcsolás” gomb csak a memóriában költözteti át a listát
     prepareState();
+    state.plans[0].days = { 1: "Mérnöki tanulás", 2: "Edzés + nyelv", 3: "Ingatlan", 4: "Edzés + nyelv", 5: "Szabad", 6: "Mérnöki / ingatlan", 7: "Pihenés" };
     show("app");
     $("#today").textContent = fmtDate(todayStr());
     setSaveStatus("Demó: nincs mentés");

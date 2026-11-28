@@ -1,7 +1,8 @@
 // A heti terv a telefonon (legfelül): csak a mai sor, az egész hét egy koppintásra nyílik.
 //
 // A Kiértékelő (laptop) írja a users/{uid}/sched dokumentumokat a vásárlási listáéval azonos
-// lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }] }, vaz = { vaz, note }.
+// lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }] },
+// vaz = { vaz, note, auto } (auto: az automatikus heti tételek, app.js).
 // Itt csak olvassuk. A kulcsot a vasarlas.js adja át (setKey), a fő kulcs nem kerül a telefonra.
 // Offline is látszik: a legutóbb látott terv a localStorage-ban marad.
 const HetiTerv = (() => {
@@ -69,6 +70,7 @@ const HetiTerv = (() => {
       Object.keys(all).forEach((k) => { if (k !== "vaz" && k < cur) delete all[k]; });
       write(all);
       render();
+      if (typeof autoItems === "function") autoItems(); // az automatikus tételek listája is innen jön
     }, () => { watching = null; });
   }
 
@@ -86,5 +88,13 @@ const HetiTerv = (() => {
   // Visszatéréskor (és napváltáskor) a „Ma” sor frissül, a heti tábla pedig újra zárva indul.
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { weekOpen = false; watch(); render(); } });
 
-  return { setKey, onAuth, render };
+  // Az automatikus heti tételek (app.js): csak az ép bejegyzések.
+  function auto() {
+    const v = read().vaz;
+    if (!key || !v || !Array.isArray(v.auto)) return [];
+    return v.auto.filter((a) => a && typeof a.key === "string" && a.key && typeof a.text === "string" && a.text.trim()
+      && Number.isInteger(a.dow) && a.dow >= 0 && a.dow <= 6 && Number.isInteger(a.hour) && a.hour >= 0 && a.hour <= 23);
+  }
+
+  return { setKey, onAuth, render, auto };
 })();

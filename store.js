@@ -1,6 +1,6 @@
-// Helyi tár (IndexedDB). A szinkronréteg (adapter) később erre épül:
-// minden rekord: { id, block, text, done, updatedAt, deleted }
-// A törlés jelölő (deleted), hogy később a másik eszközön is eltűnjön.
+// Helyi tár (IndexedDB „hid-lista”): a jegyzettételek a telefonon. A sync.js innen küld fel.
+// Rekord: { id, block, text, done, doneAt, deleted, order, later, note, auto, updatedAt }
+// A törlés jelölő (deleted), hogy a Kiértékelőben is eltűnjön.
 const Store = (() => {
   const DB_NAME = "hid-lista", STORE = "items";
   let dbp = null;

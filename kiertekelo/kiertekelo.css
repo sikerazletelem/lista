@@ -328,3 +328,13 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   .r-sec { break-inside: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Fiókonkénti beállítások (2026-11-28): automatikus heti tételek, bevételi küszöbök */
+.auto-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(130px, 1.2fr) minmax(120px, 1fr) 96px auto; gap: 8px; align-items: center; }
+.auto-row .field-input { margin: 0; padding: 9px 10px; }
+.auto-h .field-input { width: 56px; text-align: center; }
+.auto-h { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--faint); }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+details.thr { margin-top: 14px; }
+details.thr summary { cursor: pointer; }
+@media (max-width: 640px) { .auto-row { grid-template-columns: 1fr 1fr; } .grid4 { grid-template-columns: 1fr 1fr; } }

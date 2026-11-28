@@ -163,3 +163,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 button:focus-visible, input:focus-visible { outline: 2px solid var(--c, var(--eng)); outline-offset: 1px; }
 svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: no-preference) { .box { transition: background-color .12s, border-color .12s; } }
+
+/* Másik fiók lépett be ezen a telefonon (2026-11-28): a helyi adatok rejtve, csak a választás látszik */
+body.foreign #ma, body.foreign #heti, body.foreign #blocks, body.foreign #vasarlas, body.foreign #napi { display: none; }
+.sync .foreign-box { width: 100%; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.sync .foreign-box p { margin: 0 0 8px; }
+.sync .foreign-box .wipe { background: var(--eng); color: #fff; text-decoration: none; padding: 8px 12px; border-radius: 8px; margin: 4px 8px 4px 0; }
