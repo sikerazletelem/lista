@@ -61,8 +61,8 @@
     // --- saját nevek (2026-11-28, 0. c) 1. lépés) ---
     // setup = { blocks[{id, label, color}], areas[{id, label, color, target, social}],
     //           incomeSources[{id, label}], relations[{id, label, desc}], doneAt }
-    // A meglévő fiókba egyszer a mostani nevek kerülnek (setupSeedAt); új fióknál null marad
-    // a bevezetésig. Egyelőre semmi nem rajzol belőle (az a 2. lépés).
+    // setupSeedAt = egyszeri jelző (a meglévő fiókba 2026-11-28-án került a setup). Új fióknál a
+    // setup null marad a bevezetésig, addig a NEUTRAL_SETUP nevei látszanak.
     setup: null,
     setupSeedAt: null,
   };
@@ -99,7 +99,7 @@
     incomeSources: [{ id: "fo", label: "Bevétel" }],
     relations: [],
   };
-  const AREA_ICON = { mernoki: "route", ingatlanpiaci: "sparkle", sport: "dumbbell", nyelv: "chat", jelenlet: "sun", tarsas: "users", munka: "route", pihenes: "sun" };
+  const AREA_ICON = { mernoki: "route", ingatlanpiaci: "sparkle", sport: "dumbbell", nyelv: "chat", jelenlet: "sun", tarsas: "users", munka: "route", pihenes: "sun", tanulas: "sparkle", zene: "chat" };
   const SETUP = () => (state && state.setup) || NEUTRAL_SETUP;
   const blocksAll = () => SETUP().blocks.map((b) => ({ k: b.id, label: b.label, c: b.color, watch: !!b.watch, hidden: !!b.hidden }));
   const blocksList = () => blocksAll().filter((b) => !b.hidden);
@@ -576,33 +576,6 @@
     st.vazExcelAt = now; st.jelenlet1At = now; st.legacyMovedAt = now; st.setupSeedAt = now;
     return st;
   }
-  // ÁTMENETI (2026-11-28): a meglévő fiók nevei, amíg a kódból rajzoltunk. Egyszer kerülnek az
-  // adatba (setupSeedAt). Ha élesben lefutott és ellenőriztük, ez a blokk törölhető (mint a LEGACY).
-  // A heti cél a legutóbbi tervből jön; a „csak gyűjtő” területeké 0.
-  function seedSetup() {
-    const targets = (state.plans[state.plans.length - 1] || PLAN_DEFAULT).targets || {};
-    const area = (id, label, color, extra = {}) => ({ id, label, color, target: extra.collect ? 0 : Number(targets[id]) || 0, ...extra });
-    return {
-      v: 2,
-      blocks: [
-        { id: "mernoki", label: "Mérnöki", color: "green", watch: true },
-        { id: "ingatlanpiaci", label: "Ingatlanpiaci", color: "gold", watch: true },
-        { id: "maganeleti", label: "Magánéleti", color: "blue" },
-        { id: "napivasarlas", label: "Napi vásárlás", color: "purple" },
-      ],
-      areas: [
-        area("mernoki", "Mérnöki", "green"), area("ingatlanpiaci", "Ingatlan", "gold"), area("sport", "Sport", "red"), area("nyelv", "Nyelv", "indigo"),
-        area("jelenlet", "Jelenlét", "blue", { recharge: true }), area("tarsas", "Társas", "purple", { social: true }),
-        area("hid", "Híd app", "teal", { collect: true }), area("fejlodes", "Fejlődés", "olive", { collect: true }),
-      ],
-      incomeSources: [{ id: "mernoki", label: "Mérnöki" }, { id: "ingatlanpiaci", label: "Ingatlanpiaci" }],
-      relations: [
-        { id: "tars", label: "Társ", desc: "tettem valamit, ami közelebb visz egy olyan körhöz, ahol találhatok" },
-        { id: "uzlettars", label: "Üzlettárs", desc: "tettem valamit, ami közelebb visz egy motiváló, húzó társhoz" },
-      ],
-      doneAt: Date.now(), // a meglévő fióknál nem fut le a bevezetés
-    };
-  }
   // Az átállás előtti állapot változatlan másolata (a titkosított blob bájtra pontosan), egy külön
   // dokumentumba. Ha már van ilyen, nem írja felül. Hamisat ad, ha nem sikerült: akkor nincs átállás.
   const BACKUP_DOC = "hidstate-setup-elott";
@@ -638,15 +611,9 @@
     // A régen a kódban lévő személyes tartalom 2026-11-28-án átkerült a meglévő fiókba, a kódból
     // törölve. Itt már csak a jelzőt pótoljuk.
     if (!state.legacyMovedAt) { state.legacyMovedAt = Date.now(); changed = true; }
-    // Saját nevek: a meglévő fiókba egyszer a mostani nevek (csak ha előtte a másolat elkészült).
-    if (!state.setupSeedAt && canSeed) { state.setup = seedSetup(); state.setupSeedAt = Date.now(); changed = true; }
-    // Az első (v1) feltöltésből még hiányoztak a jelölők: pótoljuk, hogy minden úgy maradjon, mint volt.
-    if (state.setup && !state.setup.v) {
-      const fl = { hid: { collect: true }, fejlodes: { collect: true }, jelenlet: { recharge: true } };
-      state.setup.areas = state.setup.areas.map((a) => ({ ...a, ...(fl[a.id] || {}) }));
-      state.setup.blocks = state.setup.blocks.map((b) => (b.id === "mernoki" || b.id === "ingatlanpiaci" ? { ...b, watch: true } : b));
-      state.setup.v = 2; changed = true;
-    }
+    // Saját nevek: a meglévő fiókba 2026-11-28-án egyszer bekerültek (előtte másolat a régi
+    // állapotról), a kódból törölve. Itt már csak a jelzőt pótoljuk, a setup-hoz nem nyúlunk.
+    if (!state.setupSeedAt && canSeed) { state.setupSeedAt = Date.now(); changed = true; }
     const m = incomeMonthKey();
     if (!state.incomeMonth) { state.incomeMonth = m; changed = true; }
     else if (state.incomeMonth !== m) {
@@ -779,7 +746,7 @@
       const open = list.filter((i) => !i.done).length, last = Math.max(0, ...list.map((i) => i.updatedAt || 0));
       if (open && Date.now() - last >= span * 86400000) alerts.push(`${b.label} lista: ${open} nyitott tétel, ${A.idleWeeks} hete egyikhez sem nyúltál.`);
     }
-    // Kapcsolatok: lépés a társ vagy üzlettárs felé.
+    // Kapcsolatok: lépés a fiók kapcsolatai (setup.relations) felé.
     const rel = state.relationships;
     let lastStep = null;
     const rels = relationsList();
@@ -1751,18 +1718,41 @@
   // ---------- helyi demó (csak localhost/#demo; nincs Firebase, nincs mentés) ----------
   if (DEMO) {
     state = freshState();
+    // Kitalált, semleges példanevek (egy kész bevezetésű fiók): négy ág, nyolc terület (kettő csak gyűjt),
+    // két bevételi forrás, két kapcsolat.
+    state.setup = {
+      v: 2,
+      blocks: [
+        { id: "munka", label: "Munka", color: "green", watch: true },
+        { id: "tanulas", label: "Tanulás", color: "gold", watch: true },
+        { id: "otthon", label: "Otthon", color: "blue" },
+        { id: "bevasarlas", label: "Bevásárlás", color: "purple" },
+      ],
+      areas: [
+        { id: "munka", label: "Munka", color: "green", target: 2 }, { id: "tanulas", label: "Tanulás", color: "gold", target: 1 },
+        { id: "sport", label: "Sport", color: "red", target: 2 }, { id: "zene", label: "Zene", color: "indigo", target: 2 },
+        { id: "pihenes", label: "Feltöltődés", color: "blue", target: 1, recharge: true }, { id: "tarsas", label: "Társas", color: "purple", target: 2, social: true },
+        { id: "olvasas", label: "Olvasás", color: "teal", target: 0, collect: true }, { id: "kert", label: "Kert", color: "olive", target: 0, collect: true },
+      ],
+      incomeSources: [{ id: "fizetes", label: "Fizetés" }, { id: "mellek", label: "Mellékállás" }],
+      relations: [
+        { id: "baratok", label: "Barátok", desc: "tettem valamit, ami közelebb visz a barátaimhoz" },
+        { id: "csalad", label: "Család", desc: "tettem valamit, ami közelebb visz a családomhoz" },
+      ],
+      doneAt: Date.now(),
+    };
     state.planNote = "Példa megjegyzés a heti tervhez.";
     state.mediumGoalReminder = "Példa emlékeztető.";
-    state.autoItems = [{ id: "a1", block: "maganeleti", text: "Heti tervezés", dow: 7, hour: 8 }];
-    state.health.items = [{ id: "h1", label: "Térd — felülvizsgálat", lastAddressed: null }, { id: "h2", label: "Rendszeres testmozgás", lastAddressed: todayStr() }];
-    state.presence.items = [{ id: "p1", label: "A pillanatok tényleges megélése" }];
+    state.autoItems = [{ id: "a1", block: "otthon", text: "Heti tervezés", dow: 7, hour: 8 }];
+    state.health.items = [{ id: "h1", label: "Éves orvosi vizsgálat", lastAddressed: null }, { id: "h2", label: "Rendszeres testmozgás", lastAddressed: todayStr() }];
+    state.presence.items = [{ id: "p1", label: "Esti séta telefon nélkül" }];
     state.ideas = [{ id: "i1", text: "Példa ötlet", date: todayStr(), status: "parkolva" }];
-    state.income = { mernoki: 450000, ingatlanpiaci: 120000 };
+    state.income = { fizetes: 450000, mellek: 120000 };
     state.wishlist = [{ id: "w1", text: "Első", done: false, price: 12 }, { id: "w2", text: "Második", done: true, price: 8 }, { id: "w3", text: "Harmadik", done: false }];
     const now = Date.now();
-    [["mernoki", "Árajánlat", false], ["mernoki", "Terv átnézése", false], ["mernoki", "Kész dolog", true], ["ingatlanpiaci", "Hirdetés", false], ["maganeleti", "Bevásárlás", false], ["napivasarlas", "Tej", false], ["napivasarlas", "Kenyér", false], ["napivasarlas", "Tojás", false]]
+    [["munka", "Beszámoló", false], ["munka", "Anyag átnézése", false], ["munka", "Kész dolog", true], ["tanulas", "Fejezet 3", false], ["otthon", "Csap javítása", false], ["bevasarlas", "Tej", false], ["bevasarlas", "Kenyér", false], ["bevasarlas", "Tojás", false]]
       .forEach(([block, text, done], i) => items.set("d" + i, { id: "d" + i, block, text, done, deleted: false, updatedAt: now - i * 3600000 }));
-    items.set("dl", { id: "dl", block: "mernoki", text: "Egyeztetés", done: false, deleted: false, later: true, note: "választ várok", updatedAt: now - 86400000 });
+    items.set("dl", { id: "dl", block: "munka", text: "Egyeztetés", done: false, deleted: false, later: true, note: "választ várok", updatedAt: now - 86400000 });
     // Kitalált napi kártyák az elmúlt 4 hétre (mintha a telefonról jöttek volna).
     const today = todayStr();
     state.trackingStart = addDays(weekKey(), -21);
@@ -1770,26 +1760,25 @@
     state.health.items[0].lastAddressed = addDays(today, -40);
     let seed = 7;
     const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-    const byDow = { 1: ["mernoki"], 2: ["sport", "nyelv"], 3: ["ingatlanpiaci"], 4: ["sport", "nyelv"], 5: ["mernoki", "tarsas"], 6: ["mernoki", "tarsas"], 7: ["jelenlet", "tarsas"] };
+    const byDow = { 1: ["munka"], 2: ["sport", "zene"], 3: ["tanulas"], 4: ["sport", "zene"], 5: ["munka", "tarsas"], 6: ["munka", "tarsas"], 7: ["pihenes", "tarsas"] };
     for (let i = 27; i >= 1; i--) {
       const d = addDays(today, -i);
       if (d < state.trackingStart || rnd() < 0.12) continue;
       const ok = rnd() > 0.3;
-      const areas = (ok ? byDow[isoDow(d)] : rnd() > 0.5 ? ["tarsas"] : []).concat(rnd() > 0.7 ? ["hid"] : [], rnd() > 0.8 ? ["fejlodes"] : []);
+      const areas = (ok ? byDow[isoDow(d)] : rnd() > 0.5 ? ["tarsas"] : []).concat(rnd() > 0.7 ? ["olvasas"] : [], rnd() > 0.8 ? ["kert"] : []);
       const e = { plan: ok ? "igen" : rnd() > 0.5 ? "reszben" : "nem", took: ok ? [] : [rnd() > 0.5 ? "tarsas" : "faradtsag"], energy: 2 + Math.floor(rnd() * 4),
         areas, rest: ["pihenes", "dolgoztam", "dolgoztam", "menekules"][Math.floor(rnd() * 4)], irany: areas.includes("tarsas") ? (rnd() > 0.5 ? "igen" : "jolesett") : null,
         cost: areas.includes("tarsas") && rnd() > 0.5 ? ["penz", "ido"] : [],
-        anchor: rnd() > 0.4 ? ["Végre összeállt a statikai számítás.", "Hosszú séta a Duna-parton.", "Jó beszélgetés egy régi ismerőssel.", "Megnéztem két lakást, egyik ígéretes.", "Fáradt nap, de a terv tartott."][Math.floor(rnd() * 5)] : null };
+        anchor: rnd() > 0.4 ? ["Végre összeállt egy régóta húzódó feladat.", "Hosszú séta a parkban.", "Jó beszélgetés egy régi ismerőssel.", "Elolvastam egy jó fejezetet.", "Fáradt nap, de a terv tartott."][Math.floor(rnd() * 5)] : null };
       e.at =Object.fromEntries(Object.keys(e).map((k) => [k, now - i * 86400000]));
       phoneDays.set(d, e);
     }
     itemsLoaded = true; daysLoaded = true;
     shopState = "none"; // a demóban a „Bekapcsolás” gomb csak a memóriában költözteti át a listát
-    state.setupSeedAt = null; // a demó a meglévő fiókot mutatja: a saját nevek átállása itt is lefut
-    state.plans = [{ from: weekKey(parseDay(state.trackingStart)), ...clone(PLAN_DEFAULT), targets: { mernoki: 2, ingatlanpiaci: 1, sport: 2, nyelv: 2, jelenlet: 1, tarsas: 2 } }];
+    state.plans = [{ from: weekKey(parseDay(state.trackingStart)), ...clone(PLAN_DEFAULT), targets: { munka: 2, tanulas: 1, sport: 2, zene: 2, pihenes: 1, tarsas: 2 } }];
     prepareState();
     window.__hidDemoState = () => state; // csak a helyi demóban, ellenőrzéshez
-    state.plans[0].days = { 1: "Mérnöki tanulás", 2: "Edzés + nyelv", 3: "Ingatlan", 4: "Edzés + nyelv", 5: "Szabad", 6: "Mérnöki / ingatlan", 7: "Pihenés" };
+    state.plans[0].days = { 1: "Munka", 2: "Edzés + zene", 3: "Tanulás", 4: "Edzés + zene", 5: "Szabad", 6: "Munka / tanulás", 7: "Pihenés" };
     show("app");
     $("#today").textContent = fmtDate(todayStr());
     setSaveStatus("Demó: nincs mentés");

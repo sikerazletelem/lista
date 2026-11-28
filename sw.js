@@ -9,7 +9,7 @@
 // v5: csak a lista saját fájljait tárolja (a Firebase-t és a Kiértékelőt nem).
 // v6: sima, csúszó átrendezés.
 // v7: napi „Ma” kártya (napi.js) és a vasárnapi heti jelzés.
-// v8: új blokk: Napi vásárlás.
+// v8: új blokk.
 // v9: a kipipálás ideje (doneAt) is mentődik.
 // v10: vásárlási lista a telefonon is (vasarlas.js, külön lista-kulcs a hid-crypto.js-ben).
 // v11: a heti terv legfelül (hetiterv.js): a mai sor, az egész hét koppintásra.
@@ -18,10 +18,11 @@
 // v14: a heti tervben a kiesett napok is látszanak (csak olvasható).
 // v15: horgonymondat a napi kártyán; a gépen beírt napi kártya visszajön a telefonra (daysync).
 // v16: visszatéréskor az élő kapcsolat újraindul, így a gépen beírtak újratöltés nélkül megjönnek.
-// v17: Híd app és Fejlődés terület. v18: automatikus heti tételek.
+// v17: két új, csak gyűjtő terület a napi kártyán. v18: automatikus heti tételek.
 // v19: több felhasználó: a helyi adat fiókhoz kötve; az automatikus tételek a Kiértékelőből jönnek.
 // v20: a blokkok és a napi kártya területei a fiók neveiből (sched/config, a Kiértékelőből).
-const CACHE = "hid-lista-v20";
+// v21: személyes nevek ki a megjegyzésekből (működés nem változott).
+const CACHE = "hid-lista-v21";
 const FILES = ["./", "index.html", "style.css", "store.js", "hid-crypto.js", "sync.js", "napi.js", "hetiterv.js", "vasarlas.js", "firebase-config.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
