@@ -214,7 +214,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 
 .foot-note { margin-top: 40px; text-align: center; font-size: 12px; letter-spacing: .06em; color: var(--faint-2); }
 .timing { margin-top: 8px; font-size: 11px; letter-spacing: 0; }
-.import { margin-top: 10px; letter-spacing: 0; }
 
 @media (max-width: 480px) { .two { grid-template-columns: 1fr; } .dots { gap: 4px; } }
 
@@ -338,3 +337,56 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 details.thr { margin-top: 14px; }
 details.thr summary { cursor: pointer; }
 @media (max-width: 640px) { .auto-row { grid-template-columns: 1fr 1fr; } .grid4 { grid-template-columns: 1fr 1fr; } }
+
+/* Beállítások fül (2026-12-20): a fiók saját nevei */
+.set-row { display: grid; grid-template-columns: auto minmax(0, 1.6fr) minmax(110px, 1fr) auto auto; gap: 8px; align-items: center; }
+.set-row .field-input { margin: 0; padding: 9px 10px; }
+.set-row.set-area { grid-template-columns: auto minmax(0, 1.6fr) minmax(110px, 1fr) 128px auto; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.set-row.set-simple { grid-template-columns: minmax(0, 1fr) auto; }
+.set-row.set-rel { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
+.set-move { display: flex; flex-direction: column; }
+.set-move .icon-btn { padding: 0 2px; line-height: 0; }
+.set-move .icon-btn:disabled { opacity: .25; cursor: default; }
+.set-flags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.set-target { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--faint); }
+.set-target .field-input { width: 56px; text-align: center; }
+@media (max-width: 640px) {
+  .set-row, .set-row.set-area { grid-template-columns: auto minmax(0, 1fr) 104px; }
+  .set-row > .chk { grid-column: 2; }
+  .set-row.set-area > .set-target, .set-row.set-area > .small { grid-column: 2; }
+  .set-row > .icon-btn { justify-self: end; }
+  .set-row.set-rel { grid-template-columns: minmax(0, 1fr) auto; }
+  .set-row.set-rel .field-input:nth-of-type(2) { grid-column: 1 / -1; grid-row: 2; }
+  .set-flags { grid-column: 1 / -1; }
+}
+
+/* Bevezetés (2026-12-20): új fiók, a fülek helyett */
+.ob { padding: 28px; }
+.ob-top { margin-bottom: 8px; }
+.ob-prog { height: 4px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-bottom: 22px; }
+.ob-prog i { display: block; height: 100%; background: var(--c-green); transition: width .2s; }
+.ob-h { font-size: 26px; margin: 0 0 8px; }
+.ob-desc { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin: 0 0 16px; }
+.ob-text { font-size: 14px; line-height: 1.6; }
+.ob-text p { margin: 0 0 10px; }
+.ob-text ul, .ob-ol { margin: 0 0 12px; padding-left: 20px; }
+.ob-text li { margin-bottom: 6px; }
+.ob-note { margin: 14px 0 0; line-height: 1.5; }
+.ob-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.ob-row .field-input { margin: 0; padding: 9px 10px; }
+.ob-row.ob-area { grid-template-columns: minmax(0, 1fr) 128px auto auto; }
+.ob-row.ob-rel { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
+.ob-row.ob-day { grid-template-columns: 92px minmax(0, 1fr) auto; }
+.ob-dl { font-size: 13px; font-weight: 500; }
+.ob-nav { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border); }
+@media (max-width: 640px) {
+  .ob { padding: 20px; }
+  .ob-row.ob-area { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .ob-row.ob-area > .field-input { grid-column: 1; grid-row: 1; }
+  .ob-row.ob-area > :last-child { grid-column: 2; grid-row: 1; }
+  .ob-row.ob-area > .set-target { grid-column: 1; grid-row: 2; }
+  .ob-row.ob-area > .opt { grid-column: 2; grid-row: 2; }
+  .ob-row.ob-rel { grid-template-columns: minmax(0, 1fr) auto; }
+  .ob-row.ob-rel .field-input:nth-of-type(2) { grid-column: 1 / -1; grid-row: 2; }
+  .ob-row.ob-day { grid-template-columns: 78px minmax(0, 1fr) auto; }
+}

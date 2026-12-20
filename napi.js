@@ -164,7 +164,7 @@ const Napi = (() => {
           <div class="daypick">${[[false, "Ma", today()], [true, "Tegnap", yesterday()]].map(([y, l, dd]) =>
             `<button class="${yest === y ? "on" : ""}" data-napi-day="${y ? 1 : 0}">${l} · ${short(dd)}</button>`).join("")}</div></div>
         <div class="napi-b">
-          ${q("Ment a terv szerint az este?", opts("plan", PLAN, one("plan")))}
+          ${q("Ment a terv szerint a nap?", opts("plan", PLAN, one("plan")))}
           ${miss ? q("Mi vitte el?", opts("took", TOOK, many("took"))) : ""}
           ${q("Energia ma <span>(1 = kimerült, 5 = tele)</span>", opts("energy", ENERGY, (v) => e.energy === v))}
           ${areas.length ? q("Mire ment érdemi idő?", opts("areas", areas.map((a) => [esc(a.id), esc(a.label)]), many("areas"))) : ""}
