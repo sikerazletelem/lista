@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,450;0,9..144,560;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="kiertekelo.css?v=2026-12-21f">
+<link rel="stylesheet" href="kiertekelo.css?v=2026-12-21g">
 </head>
 <body>
 
@@ -66,18 +66,22 @@
       <button class="link" id="lockBtn" type="button">Zárolás</button>
     </div>
   </header>
-  <svg class="arc" viewBox="0 0 400 32" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M0,28 Q200,-6 400,28" stroke="var(--c-green)" stroke-width="1.4" fill="none" opacity="0.35"/>
-    <circle cx="14" cy="26.5" r="2.5" fill="var(--c-green)" opacity="0.45"/>
-    <circle cx="386" cy="26.5" r="2.5" fill="var(--c-green)" opacity="0.45"/>
-  </svg>
+  <!-- az ív a teljes szélességre nyúlik; a pöttyök külön elemek, hogy ne torzuljanak el -->
+  <div class="arc" aria-hidden="true">
+    <svg viewBox="0 0 400 32" preserveAspectRatio="none">
+      <path d="M0,28 Q200,-6 400,28" stroke="var(--c-green)" stroke-width="1.4" fill="none" opacity="0.35" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <i></i><i></i>
+  </div>
   <nav class="tabs" id="tabs"></nav>
-  <div id="flash" class="flash" hidden></div>
-  <div id="view"></div>
-  <footer class="foot-note">
-    <div>A tükör mindig egy kicsit késik</div>
-    <div class="timing font-data" id="timing"></div>
-  </footer>
+  <div class="content">
+    <div id="flash" class="flash" hidden></div>
+    <div id="view"></div>
+    <footer class="foot-note">
+      <div>A tükör mindig egy kicsit késik</div>
+      <div class="timing font-data" id="timing"></div>
+    </footer>
+  </div>
 </div>
 
 <script src="../vendor/firebase/firebase-app-compat.js"></script>
@@ -86,6 +90,6 @@
 <script src="../firebase-config.js"></script>
 <script src="../hid-crypto.js"></script>
 <script src="qr.js?v=2026-12-21c"></script>
-<script src="kiertekelo.js?v=2026-12-21f"></script>
+<script src="kiertekelo.js?v=2026-12-21g"></script>
 </body>
 </html>

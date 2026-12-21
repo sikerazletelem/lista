@@ -1524,6 +1524,8 @@
       const bg = D.restToday ? ROLE_BG[restOf(D.restToday).role] : "";
       document.body.style.backgroundColor = bg;
       $("#tabs").innerHTML = TABS.map((t) => `<button class="tab-btn${tab === t.k ? " active" : ""}" data-act="go" data-v="${t.k}">${icon(t.icon, "icon icon-sm")} ${t.label}</button>`).join("");
+      { const tb = $("#tabs"), a = tb.querySelector(".active"); // telefonon az aktív fül legyen látható
+        if (a && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = a.offsetLeft - (tb.clientWidth - a.offsetWidth) / 2; }
       $("#view").innerHTML = VIEWS[tab](D);
     }
     if (focusKey) {

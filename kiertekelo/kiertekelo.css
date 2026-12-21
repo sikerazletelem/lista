@@ -43,7 +43,10 @@ button { cursor: pointer; }
 ::selection { background: var(--c-green-tint); }
 :focus-visible { outline: 2px solid var(--c-green); outline-offset: 1px; }
 
-.wrap { max-width: 640px; margin: 0 auto; padding: 40px 20px 56px; }
+/* A fejléc (cím, ív, fülsor) a teljes szélességet kitölti; a tartalom (kártyák) középen,
+   a képernyővel együtt kicsit szélesedik, de legfeljebb 720 px. */
+.wrap { padding: 40px clamp(20px, 4vw, 64px) 56px; }
+.content { max-width: 720px; margin: 0 auto; }
 @media (max-width: 480px) { .wrap { padding: 28px 16px 48px; } }
 
 /* fejléc */
@@ -52,10 +55,27 @@ button { cursor: pointer; }
 .head h1 { font-size: 44px; font-style: italic; font-weight: 500; line-height: 1; margin: 0; }
 .head-right { text-align: right; font-size: 12px; color: var(--faint); line-height: 1.5; }
 .head-right .link { font-family: 'Inter', system-ui, sans-serif; font-size: 12px; margin-top: 2px; }
-.arc { width: 100%; height: 24px; margin: 16px 0 36px; display: block; }
+.arc { position: relative; height: 24px; margin: 16px 0 36px; }
+.arc svg { display: block; width: 100%; height: 100%; }
+.arc i { position: absolute; top: 17px; width: 5px; height: 5px; border-radius: 50%; background: var(--c-green); opacity: .45; }
+.arc i:first-of-type { left: calc(3.5% - 2.5px); }
+.arc i:last-of-type { right: calc(3.5% - 2.5px); }
 
-.tabs { display: inline-flex; flex-wrap: wrap; padding: 4px; background: var(--tab-bg); border-radius: 999px; gap: 4px; margin-bottom: 28px; }
-.tab-btn { display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; border: none; background: transparent; font-size: 13px; font-weight: 500; color: var(--muted); }
+/* Fülsor, a teljes szélességen:
+   - széles képernyőn (1260 px-től) egy sorban, egyenletesen elosztva;
+   - közepesen (861–1259 px) két egyforma sor, ötösével oszlopokba rendezve;
+   - keskenyen (860 px-ig: kis ablak, tablet, telefon) egy sor, oldalra húzható. */
+.tabs { position: relative; display: flex; padding: 4px; background: var(--tab-bg); border-radius: 999px; gap: 4px; margin-bottom: 28px; }
+.tab-btn { flex: 1 1 auto; justify-content: center; white-space: nowrap; display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; border: none; background: transparent; font-size: 13px; font-weight: 500; color: var(--muted); }
+@media (max-width: 1259px) {
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); border-radius: 22px; }
+  .tab-btn { padding: 8px 10px; }
+}
+@media (max-width: 860px) {
+  .tabs { display: flex; overflow-x: auto; scrollbar-width: none; border-radius: 999px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab-btn { flex: none; padding: 8px 14px; }
+}
 .tab-btn.active { background: var(--ink); color: var(--bg); }
 
 /* alapelemek */
@@ -330,6 +350,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   body { background: #fff !important; }
   .head, .arc, .tabs, .flash, .foot-note, .no-print { display: none !important; }
   .wrap { padding: 0; max-width: none; }
+  .content { max-width: none; }
   .report { border: none; box-shadow: none; padding: 0; }
   .r-sec { break-inside: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
