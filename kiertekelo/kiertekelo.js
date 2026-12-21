@@ -739,7 +739,7 @@
       if (!t) continue;
       if (idleKnown && idleWindow.every((d) => !dayAreas(checkin(d)).has(k))) alerts.push(`${a.label}: ${A.idleWeeks} hete nem jutott rá idő.`);
       else if (n < t) alerts.push(`${a.label}: ${n} alkalom, a terv ${t}.`);
-      else ok.push(a.label);
+      else ok.push(`${a.label}: ${n} alkalom, a terv ${t}.`);
     }
     // Egészség: régóta nem foglalkoztál vele.
     for (const h of state.health.items) {
@@ -1163,7 +1163,7 @@
       ${incomeSources().length || inc.total ? sec(`Bevétel · ${fmtMonth(inc.month)}`, inc.total == null ? `<p class="small">Nincs adat erre a hónapra.</p>` : `<p><b class="font-data">${fmtHUF(inc.total)}</b>${hasThresholds() ? ` — ${incomeLevel(inc.total)}` : ""}${inc.open ? " (a hónap még tartott, amikor ez készült)" : ""}.</p>`) : ""}
       ${r.todos ? sec("Nyitott teendők a hét végén", `<div class="r-kv">${blocksAll().filter((b) => r.todos[b.k] || !b.hidden).map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b class="font-data">${r.todos[b.k] ? r.todos[b.k].open : 0}</b>${r.todos[b.k] && r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`, "gold") : ""}
       ${sec("Figyelmet kér", r.alerts.length ? `<ul class="r-list r-alerts">${r.alerts.map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
-      ${r.ok.length ? sec("Rendben", `<p>${icon("check", "icon icon-sm")} ${r.ok.join(", ")}</p>`) : ""}
+      ${r.ok.length ? sec("Rendben", `<ul class="r-list r-alerts r-ok">${r.ok.map((a) => `<li><span class="ok-box">${icon("check", "icon")}</span> ${esc(a)}</li>`).join("")}</ul>`) : ""}
     </article>`;
   }
 

@@ -303,6 +303,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .r-alerts { list-style: none; padding: 0; }
 .r-alerts li { display: flex; gap: 8px; align-items: flex-start; }
 .r-alerts svg.icon { color: var(--c-danger); margin-top: 4px; }
+.r-ok .ok-box { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; margin-top: 3px; border-radius: 4px; background: var(--c-green); }
+.r-ok .ok-box svg.icon { color: #fff; margin: 0; width: 12px; height: 12px; stroke-width: 3; }
 .r-energy { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
 .r-eday { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ebar.big { width: 100%; height: 56px; }
