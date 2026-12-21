@@ -43,9 +43,10 @@ button { cursor: pointer; }
 ::selection { background: var(--c-green-tint); }
 :focus-visible { outline: 2px solid var(--c-green); outline-offset: 1px; }
 
-/* A fejléc (cím, ív, fülsor) a teljes szélességet kitölti; a tartalom (kártyák) középen,
+/* A fejléc (cím, ív, fülsor) kitölti a szélességet, de legfeljebb 1280 px-ig (ennyi egy laptop
+   nagyítással); szélesebb monitoron az egész felület középre kerül. A tartalom (kártyák) középen,
    a képernyővel együtt kicsit szélesedik, de legfeljebb 720 px. */
-.wrap { padding: 40px clamp(20px, 4vw, 64px) 56px; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 40px clamp(20px, 4vw, 64px) 56px; }
 .content { max-width: 720px; margin: 0 auto; }
 @media (max-width: 480px) { .wrap { padding: 28px 16px 48px; } }
 
