@@ -22,7 +22,8 @@
 // v19: több felhasználó: a helyi adat fiókhoz kötve; az automatikus tételek a Kiértékelőből jönnek.
 // v20: a blokkok és a napi kártya területei a fiók neveiből (sched/config, a Kiértékelőből).
 // v21: személyes nevek ki a megjegyzésekből (működés nem változott).
-const CACHE = "hid-lista-v22";
+// v22: „este” → „nap”. v23: a párosítás külön dobozban, előbb a bejelentkezés; QR-kódból magától párosít.
+const CACHE = "hid-lista-v23";
 const FILES = ["./", "index.html", "style.css", "store.js", "hid-crypto.js", "sync.js", "napi.js", "hetiterv.js", "vasarlas.js", "firebase-config.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

@@ -178,7 +178,23 @@ svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width:
 @media (prefers-reduced-motion: no-preference) { .box { transition: background-color .12s, border-color .12s; } }
 
 /* Másik fiók lépett be ezen a telefonon (2026-11-28): a helyi adatok rejtve, csak a választás látszik */
-body.foreign #ma, body.foreign #heti, body.foreign #blocks, body.foreign #vasarlas, body.foreign #napi { display: none; }
+body.foreign #ma, body.foreign #heti, body.foreign #blocks, body.foreign #vasarlas, body.foreign #napi, body.foreign #par, body.foreign #foot { display: none; }
+/* Párosítás és első bejelentkezés (2026-12-21) */
+.sync .setup-h { width: 100%; font-size: 14px; color: var(--muted); }
+.sync .setup-h b { display: block; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--eng); margin-bottom: 4px; }
+.sync form.big input { font-size: 16px; height: 46px; padding: 0 12px; border-radius: 12px; flex-basis: 100%; }
+.sync form.big button { font-size: 16px; height: 46px; padding: 0 22px; border-radius: 12px; }
+.parbox { background: var(--surface); border: 2px solid var(--eng); border-radius: 14px; padding: 14px; margin: 0 0 16px; box-shadow: var(--shadow); font-size: 15px; }
+.parbox h2 { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--eng); }
+.parbox p { margin: 0 0 8px; color: var(--muted); }
+.parbox ol { margin: 0 0 10px; padding-left: 22px; }
+.parbox li { margin: 0 0 8px; }
+.parbox .pair { --c: var(--eng); padding: 0; }
+.parbox button { height: 46px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--eng); color: #fff; font: inherit; cursor: pointer; }
+.parbox button.quiet { background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); }
+.parbox .ok { color: var(--eng); font-size: 13px; overflow-wrap: anywhere; }
+.foot { text-align: center; margin-top: 24px; }
+.foot button { background: none; border: 0; font: inherit; font-size: 12px; color: var(--faint); text-decoration: underline; padding: 6px 0; cursor: pointer; }
 .sync .foreign-box { width: 100%; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 .sync .foreign-box p { margin: 0 0 8px; }
 .sync .foreign-box .wipe { background: var(--eng); color: #fff; text-decoration: none; padding: 8px 12px; border-radius: 8px; margin: 4px 8px 4px 0; }

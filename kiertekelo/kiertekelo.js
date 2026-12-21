@@ -1043,12 +1043,23 @@
     if (shopState !== "on") return "";
     return `<div class="shop-box">
         ${showCode
-          ? `<div class="suggest-h">Párosító kód a telefonhoz</div>
-             <div class="pair-code font-data">${esc(shopCode || "")}</div>
-             <p class="small">A telefonos appban a Vásárlási lista blokkban írd be ezt a kódot (egyszer kell). Ne oszd meg senkivel: aki ismeri, a vásárlási listádat és a heti tervedet látja (mást nem).</p>
-             <button class="link" data-act="shopCode">Kód elrejtése</button>`
-          : `<span class="small">A lista a párosított telefonnal szinkronban van. </span><button class="link" data-act="shopCode">Párosító kód megjelenítése</button>`}
+          ? `<div class="suggest-h">QR-kód a telefonhoz</div>
+             ${pairQrHtml()}
+             <p class="small">Olvasd be a telefon kamerájával: megnyílik a Híd, és a bejelentkezés után a párosítás magától megtörténik (egyszer kell). Ne mutasd meg és ne küldd el senkinek: aki ismeri, a vásárlási listádat, a heti tervedet és az ágaid nevét látja (mást nem).</p>
+             <details class="pair-manual"><summary class="small">Nem működik a QR-kód?</summary>
+               <p class="small">A telefonon nyisd meg: <b class="font-data">${esc(phoneUrl())}</b>, jelentkezz be, és a „Párosítás” résznél add meg ezt a kódot:</p>
+               <div class="pair-code font-data">${esc(shopCode || "")}</div>
+               <button class="link" data-act="shopCopy">Kód másolása</button></details>
+             <button class="link" data-act="shopCode">Elrejtés</button>`
+          : `<span class="small">A lista a párosított telefonnal szinkronban van. </span><button class="link" data-act="shopCode">Telefon párosítása (QR-kód)</button>`}
       </div>`;
+  }
+  // A telefonos app címe, és a párosító QR-kód: a cím + a kód a # után (a # utáni rész nem megy
+  // el a szerverre; a telefon beolvasás után azonnal törli a címsorból).
+  const phoneUrl = () => new URL("../", location.href).href;
+  function pairQrHtml() {
+    if (!shopCode || typeof HidQR === "undefined") return "";
+    try { return `<div class="pair-qr">${HidQR.svg(phoneUrl() + "#par=" + shopCode)}</div>`; } catch { return ""; }
   }
 
   // Vásárlási lista összesítő: ami még hátra van, ami megvan, és egy sáv az arányukról.
@@ -1371,7 +1382,7 @@
         ${state.setup ? "" : card(`<p class="desc" style="margin:0">Most a kezdőnevek látszanak. Amint itt bármit átírsz, a saját neveid lépnek a helyükre.</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"')}
         ${card(eyebrow("Ágak a telefonon", "green") + `<p class="desc">A telefonos jegyzet blokkjai. Az „Áttekintésben” jelölésűek az Áttekintés fülön is látszanak, és a heti anyag szól, ha hetek óta nem nyúltál hozzájuk. A változás a telefonon a következő megnyitáskor jelenik meg.</p>
           <div class="stack tight">${blocks}</div>${add("blocks", "Új ág")}`, "green")}
-        ${card(eyebrow("Területek — amire időt figyelsz", "purple") + `<p class="desc">A napi kártyán ezekből választasz („Mire ment érdemi idő?”). A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). „Csak gyűjt”: nincs heti cél, nincs a keréken, a heti anyagban „N nap”. „Társas”: ehhez jönnek a társas kérdések (egy lehet). „Feltöltődés”: ide számít a „Feltöltődtem” nap is (egy lehet).</p>
+        ${card(eyebrow("Területek — amikre időt fordítasz", "purple") + `<p class="desc">A napi kártyán ezekből választasz („Mire ment érdemi idő?”). A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). „Csak gyűjt”: nincs heti cél, nincs a keréken, a heti anyagban „N nap”. „Társas”: ehhez jönnek a társas kérdések (egy lehet). „Feltöltődés”: ide számít a „Feltöltődtem” nap is (egy lehet).</p>
           <div class="stack tight">${areas}</div>${add("areas", "Új terület")}`, "purple")}
         ${card(eyebrow("Bevétel", "gold") + `<p class="desc">A havi bevétel ezekből a forrásokból adódik össze (Utak fül). Egy megszüntetett forrás ebben a hónapban beírt összege megmarad.</p>
           <div class="stack tight">${sources || `<div class="empty">Nincs bevételi forrás.</div>`}</div>${add("incomeSources", "Új forrás")}
@@ -1648,7 +1659,7 @@
         <p class="small">A következő lépésekben beállítod a saját neveidet. Mindent később is átírhatsz a Beállítások fülön, és ha félbehagyod, legközelebb innen folytatod.</p></div>`);
     if (step === 2) body = box("Ágak a telefonon", "A telefonos jegyzet blokkjai: ezekbe rögzíted a teendőidet, nem egy lapos listába. Kettő–öt ág. Példák: Munka, Vállalkozás, Otthon, Család, Tanulás, Bevásárlás.",
       `<div class="stack tight">${vis("blocks").map((x) => `<div class="ob-row">${name("blocks", x, "az ág neve")}${del("blocks", x)}</div>`).join("")}</div>${add("blocks", "Új ág")}`);
-    if (step === 3) body = box("Területek, amire időt figyelsz", "A napi kártyán jelölöd, mire ment érdemi idő. A heti cél: egy héten hány napon jusson rá idő. Három–nyolc terület. Példák: Sport, Nyelvtanulás, Pihenés, Kreatív munka, Barátok.",
+    if (step === 3) body = box("Területek, amikre időt fordítasz", "A napi kártyán jelölöd, mire ment érdemi idő. A heti cél: egy héten hány napon jusson rá idő. Három–nyolc terület. Példák: Sport, Nyelvtanulás, Pihenés, Kreatív munka, Barátok.",
       `<div class="stack tight">${vis("areas").map((x) => `<div class="ob-row ob-area">${name("areas", x, "a terület neve")}
           <label class="set-target"><input type="number" min="0" max="7" class="field-input font-data" data-ob="areas|${esc(x.id)}|target" value="${Number(x.target) || 0}" aria-label="Heti cél (nap)"><span>nap / hét</span></label>
           <button class="opt${x.social ? " on" : ""}" data-act="obSocial" data-id="${esc(x.id)}" aria-pressed="${!!x.social}" style="--c:var(--c-purple)">társas</button>${del("areas", x)}</div>`).join("")}</div>${add("areas", "Új terület")}
@@ -1678,13 +1689,12 @@
         ${auto ? `<label class="lbl" style="margin-top:8px;max-width:260px">Melyik ágba?<select class="field-input" data-ob-auto>${blockOpts}</select></label>` : ""}`);
     }
     if (step === 7) {
-      const phoneUrl = new URL("../", location.href).href;
       body = box("A telefon párosítása", "A telefon a saját, külön lista-kulcsával olvassa az ágaidat, a heti tervedet és a vásárlási listát; a többi adatodat csak ez a gép nyitja. Ezt egyszer kell beállítani.",
         `<ol class="ob-text ob-ol">
-          <li>Itt lent kapcsold be a listát: megjelenik egy párosító kód.</li>
-          <li>A telefonon nyisd meg ezt a címet: <b class="font-data">${esc(phoneUrl)}</b>, és tedd ki a kezdőképernyőre (a böngésző menüjében: „Hozzáadás a kezdőképernyőhöz”).</li>
-          <li>Jelentkezz be ugyanazzal az e-mail címmel és jelszóval, mint itt.</li>
-          <li>A Vásárlási lista résznél írd be a párosító kódot. Utána megjelennek az ágaid.</li></ol>
+          <li>Itt lent kapcsold be: megjelenik egy QR-kód.</li>
+          <li>Olvasd be a telefon kamerájával: megnyílik a Híd a telefonon.</li>
+          <li>Jelentkezz be ugyanazzal az e-mail címmel és jelszóval, mint itt. A párosítás magától megtörténik, és megjelennek az ágaid.</li>
+          <li>Tedd ki a Hidat a kezdőképernyőre: a telefon megmutatja, hogyan.</li></ol>
         ${shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : shopBoxHtml()}
         <p class="small ob-note">Később is megteheted: Utak fül → Vásárlási lista.</p>`);
     }
@@ -1809,6 +1819,7 @@
       case "wishDel": Wish.remove(id); break;
       case "shopSetup": setupShop(); break;
       case "shopCode": showCode = !showCode; render(); break;
+      case "shopCopy": navigator.clipboard.writeText(shopCode || "").then(() => flash("A kód a vágólapon.")).catch(() => flash("Nem sikerült másolni: jelöld ki a kódot kézzel.", 4000)); break;
       case "healthDone": mutate((s) => { const h = byId(s.health.items), t = todayStr(); h.lastAddressed = t; h.log = [...new Set([...(h.log || []), t])]; }); break;
       case "healthDel": if (confirm("Törlöd ezt a területet?")) mutate((s) => { s.health.items = s.health.items.filter((x) => x.id !== id); }); break;
       case "presDel": if (confirm("Törlöd ezt az elvet?")) mutate((s) => { s.presence.items = s.presence.items.filter((x) => x.id !== id); }); break;

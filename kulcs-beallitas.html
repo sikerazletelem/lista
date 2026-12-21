@@ -22,6 +22,7 @@
   .ok { color:var(--ok); } .bad { color:var(--bad); }
   .rec { font:18px/1.5 ui-monospace, Consolas, monospace; padding:12px; border:2px dashed var(--acc); border-radius:8px; word-break:break-all; margin-top:8px; }
   [hidden] { display:none !important; }
+  a.next { display:inline-block; margin-top:14px; padding:10px 22px; border-radius:8px; background:var(--acc); color:#fff; text-decoration:none; }
 </style>
 </head>
 <body>
@@ -58,6 +59,7 @@
       <p class="hint"><strong>Mentsd el a helyreállítási kulcsot</strong> (jelszókezelő vagy papír). Ha a jelszót elfelejted, ezzel tudsz újat beállítani. Ez a kulcs csak most jelenik meg.</p>
       <div class="rec" id="recKey"></div>
       <button id="dl" class="alt">Kulcsfájl letöltése (hid-kulcs.json)</button>
+      <p><a class="next" href="kiertekelo/">Tovább</a></p>
     </div>
   </section>
 
@@ -69,6 +71,7 @@
     <button id="verifyBtn">Feloldás kipróbálása</button>
     <button id="dl2" class="alt">Kulcsfájl letöltése (biztonsági mentés)</button>
     <div class="out" id="verifyOut"></div>
+    <p><a class="next" href="kiertekelo/">Tovább</a></p>
     <details style="margin-top:14px">
       <summary style="cursor:pointer">Elfelejtett jelszó — új jelszó beállítása a helyreállítási kulccsal</summary>
       <label for="recIn">Helyreállítási kulcs</label>

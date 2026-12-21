@@ -41,7 +41,7 @@ function shell() {
     </section>`).join("")
     : `<div class="noblocks">${paired
       ? "A blokkjaid nevei a Kiértékelőből érkeznek. Nyisd meg egyszer a Kiértékelőt a gépen, és itt megjelennek."
-      : "A blokkjaid a párosítás után jelennek meg: a Kiértékelőben (Utak → Vásárlási lista) kapott párosító kódot lent, a Vásárlási listánál add meg."}</div>`;
+      : "A blokkjaid a párosítás után jelennek meg (fent)."}</div>`;
   document.querySelectorAll(".add").forEach((f) => f.addEventListener("submit", (e) => {
     e.preventDefault();
     const inp = $("input", f), text = inp.value.trim();
@@ -291,10 +291,13 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // --- Szinkron: kicsi bejelentkezési sáv a fejléc alatt ---
-let syncLoginOpen = false;
+let syncLoginOpen = false, lastSyncState = null;
+// vasarlas.js hívja, ha a párosítás állapota változott (a bejelentkezés ki- vagy becsukódik).
+function refreshSync() { if (lastSyncState) renderSync(lastSyncState); }
 function renderSync(state) {
   const el = $("#sync");
   if (!hasSync()) { el.innerHTML = ""; return; }
+  lastSyncState = state;
   // Másik fiók lépett be ezen a telefonon: a szinkron szünetel, a helyi adatok rejtve.
   document.body.classList.toggle("foreign", !!(state && state.foreign));
   if (state && state.foreign) {
@@ -317,12 +320,15 @@ function renderSync(state) {
     el.innerHTML = `Bejelentkezve: ${esc(state.email)} · <button data-sync="out">Kijelentkezés</button>`;
     return;
   }
-  if (!syncLoginOpen) {
+  // Párosítatlan telefonon a bejelentkezés magától nyitva van: előbb ez, utána a párosítás.
+  const setup = typeof Vasarlas !== "undefined" && Vasarlas.wantsLogin();
+  if (!syncLoginOpen && !setup) {
     el.innerHTML = `Csak ezen a telefonon tárolva · <a href="#" class="link" data-sync="open">Bejelentkezés a szinkronhoz</a>`;
     return;
   }
   el.innerHTML = `
-    <form id="syncForm">
+    ${setup ? `<div class="setup-h"><b>Bejelentkezés</b>Ugyanazzal az e-mail címmel és jelszóval, mint a gépen. ${Vasarlas.hasPending() ? "Utána a párosítás magától megtörténik." : "Utána jön a párosítás."}</div>` : ""}
+    <form id="syncForm"${setup ? ' class="big"' : ""}>
       <input type="email" name="email" placeholder="E-mail" autocomplete="username" required>
       <input type="password" name="password" placeholder="Jelszó" autocomplete="current-password" required>
       <button type="submit">Belépés</button>

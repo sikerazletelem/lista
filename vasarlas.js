@@ -42,6 +42,26 @@ const Vasarlas = (() => {
   };
 
   let key = null, keyChecked = false, unsub = null, watching = null, pushing = false, msg = "";
+
+  // --- Párosítás (2026-12-21) ---
+  // A Kiértékelő QR-kódja a telefon címét és a párosító kódot együtt hozza: …/lista/#par=KÓD.
+  // A # utáni rész nem megy el a szerverre; itt azonnal kivesszük a címsorból (és az előzményből),
+  // és csak erre a böngészőlapra jegyezzük meg (sessionStorage), amíg a bejelentkezés után a
+  // párosítás meg nem történik. iPhone-on a kezdőképernyőre tett app külön tárolót használ, mint a
+  // Safari, ezért ott a kódot a vágólapon visszük át: a Safari lemásolja, az app beilleszti.
+  const PAR = "hid-par-kod";
+  const ss = { get: () => { try { return sessionStorage.getItem(PAR); } catch (e) { return null; } },
+    set: (v) => { try { v ? sessionStorage.setItem(PAR, v) : sessionStorage.removeItem(PAR); } catch (e) {} } };
+  {
+    const m = location.hash.match(/^#par=([A-Za-z0-9-]+)$/);
+    if (m) { ss.set(m[1]); history.replaceState(null, "", location.pathname + location.search); }
+  }
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = () => navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  let iosStay = false, justPaired = false, pairing = false;
+  // iPhone, Safariban, QR-kódból jött: előbb a kezdőképernyőre kell tenni, ott párosít.
+  const iosHandoff = () => isIOS && !standalone() && !!ss.get() && !iosStay;
+  const refreshSyncBar = () => { if (typeof refreshSync === "function") refreshSync(); };
   const logged = () => typeof Sync !== "undefined" && Sync.isLoggedIn();
   // Ugyanez a kulcs nyitja a heti tervet (hetiterv.js) és a gépen beírt napi kártyák tükrét (napi.js).
   const shareKey = (k) => {
@@ -117,31 +137,104 @@ const Vasarlas = (() => {
 
   async function pair(code) {
     msg = "";
-    if (!logged()) { msg = "Előbb jelentkezz be a szinkronhoz (fent)."; return render(); }
+    if (!logged()) { msg = "Előbb jelentkezz be (fent)."; return render(); }
+    const fail = (t) => { msg = t; pairing = false; ss.set(null); render(); };
+    pairing = true; render();
     let k;
-    try { k = await HidCrypto.importListKey(HidCrypto.listBytes(code)); } catch (e) { msg = e.message; return render(); }
+    try { k = await HidCrypto.importListKey(HidCrypto.listBytes(code)); } catch (e) { return fail(e.message); }
     try {
       const snap = await Sync.db().collection("users").doc(Sync.uid()).collection("meta").doc("listkey").get();
-      if (!snap.exists) { msg = "A laptopon még nincs bekapcsolva: Kiértékelő → Utak → Vásárlási lista → Bekapcsolás."; return render(); }
+      if (!snap.exists) return fail("A gépen még nincs bekapcsolva: Kiértékelő → Utak → Vásárlási lista → Bekapcsolás.");
       const ok = await HidCrypto.openObj(k, snap.data().check).catch(() => null);
-      if (!ok || ok.ok !== "hid-vasarlas") { msg = "Hibás kód. Nézd meg újra a Kiértékelőben, és írd be pontosan."; return render(); }
-    } catch (e) { msg = "Nem sikerült ellenőrizni (nincs internet?)."; return render(); }
+      if (!ok || ok.ok !== "hid-vasarlas") return fail("Ez a kód nem ehhez a fiókhoz tartozik, vagy elírás van benne. Nézd meg újra a gépen (Utak → Vásárlási lista).");
+    } catch (e) { msg = "Nem sikerült ellenőrizni (nincs internet?)."; pairing = false; return render(); }
     await KeyDB.set(k);
     key = k;
+    pairing = false; justPaired = true; ss.set(null);
     shareKey(k);
     render();
     watch();
+    refreshSyncBar();
+  }
+  // QR-kódból jött kód: bejelentkezés után magától párosít.
+  function autoPair() {
+    const code = ss.get();
+    if (code && keyChecked && !key && !pairing && logged() && !iosHandoff()) pair(code);
   }
   async function unpair() {
     if (!confirm("Törlöd a párosítást ezen a telefonon? A lista a laptopon megmarad, ide később újra párosíthatod.")) return;
     stop();
     await KeyDB.clear();
-    key = null;
+    key = null; justPaired = false;
     shareKey(null);
     localStorage.removeItem(CACHE);
     localStorage.removeItem(PENDING);
     render();
+    refreshSyncBar();
   }
+
+  // A párosító doboz (#par, a lap tetején) és a lap alja (#foot). Párosítás előtt: ha nincs
+  // bejelentkezés, a bejelentkezés jön (app.js nyitja ki fent), ez a doboz üres; bejelentkezve a
+  // kód megadása. Párosítás után eltűnik (közvetlenül utána egy kezdőképernyő-tipp marad).
+  function renderPar() {
+    const el = $("#par"), foot = $("#foot");
+    if (foot) foot.innerHTML = key ? `<button data-shop-act="unpair">Párosítás törlése erről a telefonról</button>` : "";
+    if (!el) return;
+    if (!keyChecked) { el.innerHTML = ""; return; }
+    if (key) {
+      el.innerHTML = justPaired && !standalone() && !isIOS ? `
+        <section class="parbox">
+          <h2>Kész, párosítva</h2>
+          <p>Utolsó lépés: tedd ki a Hidat a kezdőképernyőre, hogy appként nyíljon. A böngésző menüjében (☰ vagy ⋮): „Hozzáadás a kezdőképernyőhöz” (Samsung Internetben: „Oldal hozzáadása ehhez” → „Kezdőképernyő”).</p>
+          <button data-par="ok">Rendben</button>
+        </section>` : "";
+      return;
+    }
+    if (iosHandoff()) {
+      el.innerHTML = `
+        <section class="parbox">
+          <h2>iPhone: még két lépés</h2>
+          <p>iPhone-on a kezdőképernyőre tett Híd külön fut a Safaritól, ezért a párosítás ott történik.</p>
+          <ol>
+            <li><button data-par="copy">Kód másolása</button> <span class="ok" id="parCopied"></span></li>
+            <li>Lent a <b>Megosztás</b> gomb (négyzet felfelé nyíllal) → <b>„Főképernyőhöz adás”</b>.</li>
+            <li>Nyisd meg a Hidat a főképernyőről, jelentkezz be, és a párosításnál koppints a <b>„Beillesztés”</b> gombra.</li>
+          </ol>
+          <button class="quiet" data-par="stay">Inkább itt, a Safariban használom</button>
+        </section>`;
+      return;
+    }
+    if (!logged()) { el.innerHTML = ""; return; }
+    if (pairing) { el.innerHTML = `<section class="parbox"><h2>Párosítás…</h2></section>`; return; }
+    el.innerHTML = `
+      <section class="parbox">
+        <h2>A telefon párosítása</h2>
+        <p>A gépen: Kiértékelő → Utak → Vásárlási lista → „Telefon párosítása (QR-kód)”. Olvasd be a QR-kódot a telefon kamerájával, vagy add meg itt a kódot. Ezt egyszer kell.</p>
+        <form class="pair" id="parForm">
+          <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…" aria-label="Párosító kód">
+          <button type="button" class="quiet" data-par="paste">Beillesztés</button>
+          <button type="submit">Párosítás</button>
+          ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
+        </form>
+      </section>`;
+    $("#parForm").addEventListener("submit", (e) => { e.preventDefault(); pair(e.target.querySelector("input").value); });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-par]");
+    if (!b) return;
+    const act = b.dataset.par;
+    if (act === "ok") { justPaired = false; renderPar(); }
+    else if (act === "stay") { iosStay = true; render(); refreshSyncBar(); autoPair(); }
+    else if (act === "copy") {
+      navigator.clipboard.writeText(ss.get() || "")
+        .then(() => { const s = $("#parCopied"); if (s) s.textContent = "Másolva."; })
+        .catch(() => { const s = $("#parCopied"); if (s) s.textContent = ss.get(); });
+    } else if (act === "paste") {
+      const inp = $("#parForm input");
+      if (!navigator.clipboard || !navigator.clipboard.readText) { inp.focus(); return; }
+      navigator.clipboard.readText().then((t) => { inp.value = t.trim(); if (inp.value) pair(inp.value); }).catch(() => inp.focus());
+    }
+  });
 
   function renderStatus() {
     const el = $("#shop-status");
@@ -153,23 +246,10 @@ const Vasarlas = (() => {
   }
 
   function render() {
+    renderPar();
     const el = $("#vasarlas");
     if (!el) return;
-    if (!keyChecked) { el.innerHTML = ""; return; }
-    if (!key) {
-      el.innerHTML = `
-        <section class="block shop">
-          <div class="bhead"><h2>Vásárlási lista</h2></div>
-          <form class="pair" id="shopPair">
-            <p>Párosítsd a laptoppal: a Kiértékelőben (Utak → Vásárlási lista) kapcsold be, majd írd be ide a megjelenő kódot. Ezt csak egyszer kell.</p>
-            <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…" aria-label="Párosító kód">
-            <button type="submit">Párosítás</button>
-            ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
-          </form>
-        </section>`;
-      $("#shopPair").addEventListener("submit", (e) => { e.preventDefault(); pair(e.target.querySelector("input").value); });
-      return;
-    }
+    if (!keyChecked || !key) { el.innerHTML = ""; return; } // párosítás előtt nincs lista (a doboz fent van)
     // Ha épp gépelsz az új tétel mezőben, egy távoli frissítés ne vigye el a szöveget.
     const prevForm = $("#shopAdd");
     const keep = prevForm && { t: prevForm.t.value, p: prevForm.p.value, focus: document.activeElement && prevForm.contains(document.activeElement) ? document.activeElement.name : null };
@@ -195,7 +275,7 @@ const Vasarlas = (() => {
           <input type="number" name="p" inputmode="decimal" min="0" step="any" placeholder="k" aria-label="Összeg (ezer Ft)" class="kprice">
           <button type="submit" aria-label="Hozzáadás: Vásárlási lista">${PLUS}</button>
         </form>
-        <div class="shop-foot"><span id="shop-status"></span><button data-shop-act="unpair">Párosítás törlése</button></div>
+        <div class="shop-foot"><span id="shop-status"></span></div>
       </section>`;
     $(".shop-list").scrollTop = scroll;
     if (keep) {
@@ -227,14 +307,19 @@ const Vasarlas = (() => {
   window.addEventListener("online", () => { flush(); watch(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); watch(); } });
 
-  KeyDB.get().then((k) => { key = k; keyChecked = true; shareKey(k); render(); if (key) { watch(); flush(); } });
+  KeyDB.get().then((k) => { key = k; keyChecked = true; shareKey(k); render(); refreshSyncBar(); if (key) { watch(); flush(); } else autoPair(); });
 
   // app.js hívja be- és kijelentkezéskor.
   function onAuth(state) {
     if (state && state.loggedIn) { watch(); flush(); } else stop();
     if (typeof HetiTerv !== "undefined") HetiTerv.onAuth(state);
     if (typeof Napi !== "undefined") Napi.onAuth(state);
+    if (!(state && state.loggedIn)) msg = "";
     render();
+    autoPair();
   }
-  return { onAuth, flush };
+  // app.js kérdezi: nyíljon-e ki magától a bejelentkezés (párosítatlan telefon, és nem az iPhone-os átadás).
+  const wantsLogin = () => keyChecked && !key && !iosHandoff();
+  const hasPending = () => !!ss.get();
+  return { onAuth, flush, wantsLogin, hasPending };
 })();
