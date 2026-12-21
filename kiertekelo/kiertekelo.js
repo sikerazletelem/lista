@@ -53,7 +53,7 @@
     offDays: {},             // kiesett napok (betegség stb.): { nap: true }; a célok ezekkel arányosan kisebbek
     alerts: { healthDays: 30, idleWeeks: 2, relWeeks: 2 },
     // --- fiókonkénti beállítások (2026-11-28, korábban a kódban) ---
-    thresholds: { min: 0, midLow: 0, midHigh: 0, big: 0 }, // havi bevételi küszöbök (Ft); új fiókban üresek, a bevezetésben vagy a Beállításokban adhatók meg
+    thresholds: { min: 0, midLow: 0, midHigh: 0, big: 0 }, // havi bevételi küszöbök (Ft); új fiókban üresek, a bevezetésben vagy a Személyre szabás fülön adhatók meg
     mediumGoalReminder: "", // a köztes cél elérése után 14 nappal megjelenő emlékeztető
     planNote: "",           // megjegyzés a heti tervhez (a telefonon is látszik)
     autoItems: [],          // automatikus heti tételek a telefonon: [{ id, block, text, dow: 1–7, hour }]
@@ -113,7 +113,7 @@
   const rechargeArea = () => areasList().find((a) => a.recharge) || null;
   const incomeSources = () => SETUP().incomeSources.filter((x) => !x.hidden);
   const relationsList = () => SETUP().relations.filter((x) => !x.hidden);
-  // Beállítások fül: a választható színek (a telefon is ismeri mind a nyolcat) és a darabszám-korlátok.
+  // Személyre szabás fül: a választható színek (a telefon is ismeri mind a nyolcat) és a darabszám-korlátok.
   const COLORS = [["green", "zöld"], ["gold", "arany"], ["blue", "kék"], ["purple", "lila"], ["red", "piros"], ["indigo", "indigó"], ["teal", "türkiz"], ["olive", "olíva"]];
   const SETUP_MAX = { blocks: 6, areas: 10, wheel: 8, incomeSources: 3, relations: 2 };
   const incomeSum = (o) => Object.values(o || {}).reduce((t, v) => t + (Number(v) || 0), 0);
@@ -157,6 +157,7 @@
     sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     up: '<path d="M6 15l6-6 6 6"/>',
     down: '<path d="M6 9l6 6 6-6"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
   };
   const icon = (n, cls = "icon") => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[n]}</svg>`;
 
@@ -175,7 +176,8 @@
     { k: "balance", label: "Egyensúly", icon: "heart" },
     { k: "ideas", label: "Ötletek", icon: "bulb" },
     { k: "notes", label: "Jegyzet", icon: "list" },
-    { k: "settings", label: "Beállítások", icon: "sliders" },
+    { k: "custom", label: "Személyre szabás", icon: "sliders" },
+    { k: "settings", label: "Beállítások", icon: "gear" },
   ];
 
   // ---------- segédfüggvények ----------
@@ -380,9 +382,10 @@
     if (!listKey) out.hibak.push("a vásárlási lista, a heti terv tükre és a napi kártya tükre csak titkosítva (nincs lista-kulcs)");
     return out;
   }
-  $("#backupBtn").onclick = async () => {
-    const btn = $("#backupBtn");
-    if (btn.disabled) return;
+  // A Beállítások fül „Mentés letöltése” gombja.
+  let backupBusy = false;
+  async function runBackup() {
+    if (backupBusy) return;
     if (!privateKey && !DEMO) return alert("A mentéshez előbb oldd fel a Kiértékelőt.");
     const p = (n) => String(n).padStart(2, "0"), d = new Date();
     const name = `hid-adatmentes_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`;
@@ -394,7 +397,7 @@
       catch (e) { if (e && e.name === "AbortError") return; handle = null; } // mégse → kilép; más hiba → sima letöltés
     }
     const dlNote = handle ? "" : "\n(A fájl a Letöltések mappába került; onnan tedd át a Hid-lista\\_mentes\\adatok mappába.)";
-    btn.disabled = true; btn.textContent = "Mentés készül…";
+    backupBusy = true; render();
     try {
       const data = await buildBackup();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -413,8 +416,8 @@
     } catch (e) {
       setSaveStatus("A mentés nem sikerült", true);
       alert("A mentés nem sikerült: " + (e && (e.message || e.name) || e) + "\n\nSemmi nem változott a fiókodban.");
-    } finally { btn.disabled = false; btn.textContent = "Mentés letöltése"; }
-  };
+    } finally { backupBusy = false; render(); }
+  }
 
   function bumpIdle() {
     if (!privateKey || remembered) return;
@@ -953,7 +956,7 @@
       }));
       if (key !== privateKey) return;
       shopState = "on";
-      if (state && tab === "paths" && !isTyping()) render();
+      if (state && (tab === "paths" || tab === "settings") && !isTyping()) render();
     }, () => { shopState = "error"; if (state) render(); });
   }
   // Bekapcsolás: új lista-kulcs, a meglévő tételek átköltöztetése, párosító kód a telefonhoz.
@@ -1230,7 +1233,7 @@
         ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>`, "gold") : ""}
         ${!incomeSources().length ? "" : !hasThresholds()
           ? card(`${eyebrow(`Havi bevétel · ${fmtMonth(state.incomeMonth)}`)}<div class="inc-total">Jelenlegi összeg: ${fmtHUF(D.totalIncome)}</div>
-              <p class="small" style="margin:8px 0 0">Ha megadod a küszöbeidet a <button class="link" data-act="go" data-v="settings">Beállítások</button> fülön, itt egy sáv mutatja, hol tartasz hozzájuk képest.</p>`)
+              <p class="small" style="margin:8px 0 0">Ha megadod a küszöbeidet a <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön, itt egy sáv mutatja, hol tartasz hozzájuk képest.</p>`)
           : card(`${eyebrow(`Havi bevétel a küszöbökhöz képest · ${fmtMonth(state.incomeMonth)}`)}
           <div class="incbar">
             <div style="left:0;width:${pct(D.totalIncome)}%;background:var(--c-green);opacity:.85"></div>
@@ -1334,21 +1337,31 @@
       return `<div class="stack">
         ${card(eyebrow("Vásárlási lista", "blue") + `<p class="desc">Nagyobb, nem sürgős vásárlások, amik a terv részei. Pipálható és szerkeszthető; a kész tételek a lista aljára kerülnek.</p>
           ${shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : `<div class="stack tight wish-list">${wishes}</div><div id="wishTotal">${wishTotalHtml()}</div>${addRow("wish", "új tétel… (pl. téli cipő)", "blue")}`}
-          ${shopBoxHtml()}`, "blue")}
+          ${shopState === "none" ? `<p class="small" style="margin:12px 0 0">A lista a telefonon is elérhető lehet: <button class="link" data-act="go" data-v="settings">Beállítások → A telefon párosítása</button></p>` : shopState === "error" ? shopBoxHtml() : ""}`, "blue")}
         ${card(eyebrow("Nagyobb célok lebontása", "purple") + `<p class="desc">Ide írd le, hogyan bontod le a nagy és köztes célt konkrét, sorban követhető lépésekre.</p>
           <textarea class="field-input" rows="6" data-field="bigGoalsBreakdown" placeholder="pl. 1) … → 2) … → 3) …">${esc(state.bigGoalsBreakdown)}</textarea>`, "purple")}
-        ${!incomeSources().length ? card(eyebrow("Havi bevétel") + `<p class="small" style="margin:0">Nincs bevételi forrás, ezért a bevételt az app nem követi. A <button class="link" data-act="go" data-v="settings">Beállítások</button> fülön adhatsz hozzá.</p>`)
+        ${!incomeSources().length ? card(eyebrow("Havi bevétel") + `<p class="small" style="margin:0">Nincs bevételi forrás, ezért a bevételt az app nem követi. A <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön adhatsz hozzá.</p>`)
         : card(eyebrow("Havi bevétel bevitele") + `<div class="two">
           ${incomeSources().map((x) => `<label class="lbl">${esc(x.label)} (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="income.${x.id}" value="${fmtThousands(state.income[x.id])}" placeholder="0"></label>`).join("")}</div>
           <p class="small" style="margin:10px 0 0">Ez a(z) ${fmtMonth(state.incomeMonth)} bevétele. Minden hónap ${INCOME_RESET_DAY}-én nullázódik, az addigi összeg az előző hónaphoz mentődik.</p>
           ${incomeHistoryHtml()}
-          <p class="small" style="margin:10px 0 0">A források neve és a küszöbök a <button class="link" data-act="go" data-v="settings">Beállítások</button> fülön írhatók át.</p>`)}
+          <p class="small" style="margin:10px 0 0">A források neve és a küszöbök a <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön írhatók át.</p>`)}
       </div>`;
     },
 
-    // Beállítások: a fiók saját nevei (state.setup). Ami megszűnik, az csak elrejtődik: a régi adat,
-    // a lezárt heti anyagok és a telefonos tételek megmaradnak, és a fül alján visszaállítható.
+    // Beállítások: a technikai dolgok (a telefon párosítása, mentés letöltése).
     settings() {
+      const pair = shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : shopBoxHtml();
+      return `<div class="stack">
+        ${card(eyebrow("A telefon párosítása", "green") + `<p class="desc">A telefon egy külön lista-kulccsal olvassa az ágaid nevét, a heti tervedet és a vásárlási listát. A többi adatodat csak ez a gép nyitja. Egy telefont egyszer kell párosítani; új telefonhoz itt kérhetsz újra QR-kódot.</p>${pair}`, "green")}
+        ${card(eyebrow("Mentés", "blue") + `<p class="desc">Az összes adatod egy fájlba, erre a gépre: olvashatóan és titkosítva is (a titkosított részből pontosan visszaállítható). Csak olvas, a fiókodban semmit nem változtat. A fájlban a személyes adataid olvashatók: ne küldd el senkinek.</p>
+          <button class="btn btn-dark" data-act="backup"${backupBusy ? " disabled" : ""}>${backupBusy ? "Mentés készül…" : "Mentés letöltése"}</button>`, "blue")}
+      </div>`;
+    },
+
+    // Személyre szabás: a fiók saját nevei (state.setup). Ami megszűnik, az csak elrejtődik: a régi adat,
+    // a lezárt heti anyagok és a telefonos tételek megmaradnak, és a fül alján visszaállítható.
+    custom() {
       const opt = (cur) => COLORS.map(([v, l]) => `<option value="${v}"${cur === v ? " selected" : ""}>${l}</option>`).join("");
       const S = SETUP(), p = planFor(todayStr());
       const vis = (list) => S[list].filter((x) => !x.hidden);
@@ -1556,7 +1569,7 @@
     mutate((s) => fn(curPlanFor(s)), rerender);
   }
 
-  // ---------- Beállítások: a nevek szerkesztése ----------
+  // ---------- Személyre szabás: a nevek szerkesztése ----------
   // Új fióknál (setup = null) az első módosítás a kezdőnevekből készít saját példányt.
   // Minden változás a telefonra is megy (sched/config).
   function editSetup(fn, rerender = true) {
@@ -1591,7 +1604,7 @@
     if (list === "blocks" && visibleOf(st, "blocks").length <= 1) return flash("Legalább egy ág kell a telefonra.");
     if (list === "areas" && !x.collect && wheelCount(st) <= 1) return flash("Legalább egy heti céllal mért terület kell.");
     const what = { blocks: "ágat", areas: "területet", incomeSources: "bevételi forrást", relations: "kapcsolatot" }[list];
-    if (!confirm(`Megszünteted ezt a(z) ${what}: „${x.label || "(név nélkül)"}”? Nem törlődik: a régi adat megmarad, és a Beállítások alján visszaállítható.`)) return;
+    if (!confirm(`Megszünteted ezt a(z) ${what}: „${x.label || "(név nélkül)"}”? Nem törlődik: a régi adat megmarad, és a Személyre szabás fül alján visszaállítható.`)) return;
     editSetup((su) => { su[list].find((y) => y.id === id).hidden = true; });
   }
   function setupShow(list, id) {
@@ -1633,7 +1646,7 @@
   // ---------- bevezetés (új fiók, amíg setup.doneAt üres) ----------
   // A fülek helyett 7 lépés. A válaszok azonnal a fiók adatába kerülnek (setup, heti terv), a lépés
   // száma is (setup.step), így félbehagyva ott folytatódik, ahol abbamaradt. Egyszerű marad: a
-  // területeknél csak név, heti cél és „társas”; a többi jelölő és a színek a Beállításokban.
+  // területeknél csak név, heti cél és „társas”; a többi jelölő és a színek a Személyre szabás fülön.
   const OB_STEPS = 7;
   const OB_LIMIT = { blocks: [2, 5], areas: [3, 8], incomeSources: [0, 3], relations: [0, 2] };
   const OB_AUTO = "ob-heti-tervezes"; // a 6. lépés jelölője: vasárnap reggel „Heti tervezés” a telefonon
@@ -1656,7 +1669,7 @@
         <p><b>A bemenetet méri, nem a végeredményt:</b> azt, hogy tettél-e valamit az irányodba, nem azt, hogy elérted-e már.</p>
         <p><b>Nincs határidő és nincs lemaradás.</b> A terv hetente átírható, egyes dolgok csak nyitva vannak tartva.</p>
         <p><b>Ötletparkoló:</b> ha közben új irány jut eszedbe, ott rögzíted, és nem kell azonnal belevágnod.</p>
-        <p class="small">A következő lépésekben beállítod a saját neveidet. Mindent később is átírhatsz a Beállítások fülön, és ha félbehagyod, legközelebb innen folytatod.</p></div>`);
+        <p class="small">A következő lépésekben beállítod a saját neveidet. Mindent később is átírhatsz a Személyre szabás fülön, és ha félbehagyod, legközelebb innen folytatod.</p></div>`);
     if (step === 2) body = box("Ágak a telefonon", "A telefonos jegyzet blokkjai: ezekbe rögzíted a teendőidet, nem egy lapos listába. Kettő–öt ág. Példák: Munka, Vállalkozás, Otthon, Család, Tanulás, Bevásárlás.",
       `<div class="stack tight">${vis("blocks").map((x) => `<div class="ob-row">${name("blocks", x, "az ág neve")}${del("blocks", x)}</div>`).join("")}</div>${add("blocks", "Új ág")}`);
     if (step === 3) body = box("Területek, amikre időt fordítasz", "A napi kártyán jelölöd, mire ment érdemi idő. A heti cél: egy héten hány napon jusson rá idő. Három–nyolc terület. Példák: Sport, Nyelvtanulás, Pihenés, Kreatív munka, Barátok.",
@@ -1696,7 +1709,7 @@
           <li>Jelentkezz be ugyanazzal az e-mail címmel és jelszóval, mint itt. A párosítás magától megtörténik, és megjelennek az ágaid.</li>
           <li>Tedd ki a Hidat a kezdőképernyőre: a telefon megmutatja, hogyan.</li></ol>
         ${shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : shopBoxHtml()}
-        <p class="small ob-note">Később is megteheted: Utak fül → Vásárlási lista.</p>`);
+        <p class="small ob-note">Később is megteheted: Beállítások fül → A telefon párosítása.</p>`);
     }
     const last = step === OB_STEPS;
     return `<div class="stack"><div class="card ob">
@@ -1772,7 +1785,7 @@
     mirrorSched();
     tab = "overview"; try { localStorage.setItem(TAB_KEY, tab); } catch {}
     render(); window.scrollTo(0, 0);
-    flash("Kész. Mindent átírhatsz a Beállítások fülön.", 4000);
+    flash("Kész. Mindent átírhatsz a Személyre szabás fülön.", 4000);
   }
 
   document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("plan-ed")) planOpen = e.target.open; }, true);
@@ -1818,6 +1831,7 @@
       case "wishToggle": Wish.toggle(id); break;
       case "wishDel": Wish.remove(id); break;
       case "shopSetup": setupShop(); break;
+      case "backup": runBackup(); break;
       case "shopCode": showCode = !showCode; render(); break;
       case "shopCopy": navigator.clipboard.writeText(shopCode || "").then(() => flash("A kód a vágólapon.")).catch(() => flash("Nem sikerült másolni: jelöld ki a kódot kézzel.", 4000)); break;
       case "healthDone": mutate((s) => { const h = byId(s.health.items), t = todayStr(); h.lastAddressed = t; h.log = [...new Set([...(h.log || []), t])]; }); break;
