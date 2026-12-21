@@ -110,14 +110,19 @@ document.addEventListener("click", (e) => {
   const k = blk.id.slice(4), act = b.dataset.act, row = b.closest(".item");
   const it = row && items.find((x) => x.id === row.dataset.id);
   // doneAt: mikor lett kész (a későbbi elemzéshez; az updatedAt egy későbbi módosítással felülíródhat).
-  if (act === "toggle" && it) { const now = Date.now(); save({ ...it, done: !it.done, doneAt: it.done ? null : now, updatedAt: now }); }
+  if (act === "toggle" && it) {
+    const now = Date.now();
+    // Kipipáláskor egy rövid rezgés (ahol a telefon engedi; iPhone-on a böngésző nem támogatja).
+    if (!it.done && navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+    save({ ...it, done: !it.done, doneAt: it.done ? null : now, updatedAt: now });
+  }
   else if (act === "later" && it) {
     // Visszaváltáskor a rendes nyitott tételek végére kerül, vagyis szinte ugyanott marad, ahol volt.
     const upd = { ...it, later: !it.later, updatedAt: Date.now() };
     if (it.later) upd.order = Math.max(orderKey(it), ...live(k).filter((i) => !i.done && !i.later).map((i) => orderKey(i) + 1));
     save(upd);
   }
-  else if (act === "del" && it) save({ ...it, deleted: true, updatedAt: Date.now() });
+  else if (act === "del" && it) { if (confirm(`Törlöd: „${it.text}”?`)) save({ ...it, deleted: true, updatedAt: Date.now() }); }
   else if (act === "showdone") { showDone[k] = !showDone[k]; renderBlock(k); }
   else if (act === "clear") {
     if (!confirm("Törlöd a kész tételeket ebből a blokkból?")) return;
