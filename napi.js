@@ -19,7 +19,14 @@ const Napi = (() => {
     const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
     return c ? c.areas.filter((a) => !a.hidden) : [];
   };
+  // A napi állapotok fiókonként a Kiértékelőből jönnek (sched/config rests); amíg nincsenek meg,
+  // a felajánlott alap három.
   const REST = [["pihenes", "Feltöltődtem"], ["dolgoztam", "Dolgoztam"], ["menekules", "Csak menekültem"]];
+  const restConf = () => {
+    const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
+    const r = c && c.rests ? c.rests.filter((x) => !x.hidden) : [];
+    return r.length ? r.map((x) => [esc(x.id), esc(x.label)]) : REST;
+  };
   const IRANY = [["igen", "igen, az irányomba"], ["jolesett", "csak jólesett"]];
   const COST = [["ido", "idő"], ["penz", "pénz"], ["fokusz", "fókusz"]];
   const MULTI = ["took", "areas", "cost"];
@@ -168,7 +175,7 @@ const Napi = (() => {
           ${miss ? q("Mi vitte el?", opts("took", TOOK, many("took"))) : ""}
           ${q("Energia ma <span>(1 = kimerült, 5 = tele)</span>", opts("energy", ENERGY, (v) => e.energy === v))}
           ${areas.length ? q("Mire ment érdemi idő?", opts("areas", areas.map((a) => [esc(a.id), esc(a.label)]), many("areas"))) : ""}
-          ${q("Napi állapot", opts("rest", REST, one("rest")))}
+          ${q("Napi állapot", opts("rest", restConf(), one("rest")))}
           ${sa && has("areas", sa.id) ? `<div class="q-sub">
             ${q(`${esc(sa.label)}: visz valamerre?`, opts("irany", IRANY, one("irany")))}
             ${q("Mit vitt el sokat? <span>(nem kötelező)</span>", opts("cost", COST, many("cost")))}</div>` : ""}

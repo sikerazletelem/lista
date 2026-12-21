@@ -83,7 +83,7 @@
   //   blokk:     watch = az Áttekintésben látszik, és a heti anyag szól, ha hetek óta áll
   //   terület:   collect = csak gyűjt (nincs heti cél, nincs a keréken, a heti anyagban „N nap”)
   //              social = ehhez jönnek a társas kérdések és a társas napok
-  //              recharge = a „Feltöltődtem” nap ide is számít
+  //              recharge = a „feltöltő” szerepű napi állapot (alapból „Feltöltődtem”) ide is számít
   //   mindegyik: hidden = megszüntetve (a régi adat megmarad, csak nem látszik)
   // Új fiók a bevezetésig semleges kezdőnevekkel fut.
   const NEUTRAL_SETUP = {
@@ -101,8 +101,23 @@
     incomeSources: [{ id: "fo", label: "Bevétel" }],
     relations: [],
   };
+  // Napi állapotok (2026-12-21): a felajánlott alap mindenkinek ez a három; fiókonként átírható
+  // (setup.rests). Ha a fiók adatában még nincs, ez érvényes; az azonosítók a régi adathoz kellenek.
+  //   role: recharge = feltöltő (a „feltöltődés” területbe is számít, zöldes háttér),
+  //         warn = figyelmeztető (≥ 3 nap egy héten → a heti anyag szól), neutral = semleges
+  const DEFAULT_RESTS = [
+    { id: "pihenes", label: "Feltöltődtem", color: "green", role: "recharge" },
+    { id: "dolgoztam", label: "Dolgoztam", color: "gold", role: "neutral" },
+    { id: "menekules", label: "Csak menekültem", color: "danger", role: "warn" },
+  ];
+  const REST_ROLES = [["recharge", "feltöltő"], ["neutral", "semleges"], ["warn", "figyelmeztető"]];
+  const ROLE_ICON = { recharge: "battery", neutral: "briefcase", warn: "batteryLow" };
+  const ROLE_BG = { recharge: "var(--bg-rest)", neutral: "var(--bg-work)", warn: "var(--bg-flee)" };
   const AREA_ICON = { mernoki: "route", ingatlanpiaci: "sparkle", sport: "dumbbell", nyelv: "chat", jelenlet: "sun", tarsas: "users", munka: "route", pihenes: "sun", tanulas: "sparkle", zene: "chat" };
-  const SETUP = () => (state && state.setup) || NEUTRAL_SETUP;
+  const SETUP = () => {
+    const s = (state && state.setup) || NEUTRAL_SETUP;
+    return s.rests ? s : { ...s, rests: DEFAULT_RESTS };
+  };
   const blocksAll = () => SETUP().blocks.map((b) => ({ k: b.id, label: b.label, c: b.color, watch: !!b.watch, hidden: !!b.hidden }));
   const blocksList = () => blocksAll().filter((b) => !b.hidden);
   const areasAll = () => SETUP().areas.map((a) => ({ k: a.id, label: a.label, c: a.color, icon: AREA_ICON[a.id] || "compass", target: Number(a.target) || 0,
@@ -113,9 +128,17 @@
   const rechargeArea = () => areasList().find((a) => a.recharge) || null;
   const incomeSources = () => SETUP().incomeSources.filter((x) => !x.hidden);
   const relationsList = () => SETUP().relations.filter((x) => !x.hidden);
+  const restsAll = () => SETUP().rests.map((r) => { const role = ROLE_ICON[r.role] ? r.role : "neutral";
+    return { k: r.id, label: r.label, c: r.color, role, icon: ROLE_ICON[role], hidden: !!r.hidden }; });
+  const restsList = () => restsAll().filter((r) => !r.hidden);
+  // Egy nap állapota (a megszüntetett is); ismeretlen azonosítónál semleges, szürke.
+  const restOf = (k) => (k && restsAll().find((r) => r.k === k)) || (k ? { k, label: "ismeretlen", c: "gold", role: "neutral", icon: "briefcase", hidden: true } : null);
+  // A heti anyagban és a napi naplóban: a látható állapotok, és a megszüntetettek, ha van rájuk adat.
+  const restsShown = (counts) => restsAll().filter((r) => !r.hidden || counts[r.k]);
   // Személyre szabás fül: a választható színek (a telefon is ismeri mind a nyolcat) és a darabszám-korlátok.
   const COLORS = [["green", "zöld"], ["gold", "arany"], ["blue", "kék"], ["purple", "lila"], ["red", "piros"], ["indigo", "indigó"], ["teal", "türkiz"], ["olive", "olíva"]];
-  const SETUP_MAX = { blocks: 6, areas: 10, wheel: 8, incomeSources: 3, relations: 2 };
+  const SETUP_MAX = { blocks: 6, areas: 10, wheel: 8, incomeSources: 3, relations: 2, rests: 5 };
+  const REST_COLORS = [...COLORS, ["danger", "vörös"]];
   const incomeSum = (o) => Object.values(o || {}).reduce((t, v) => t + (Number(v) || 0), 0);
   const PLAN_ANS = { igen: "igen", reszben: "részben", nem: "nem" };
   const TOOK = { tarsas: "társas", faradtsag: "fáradtság", tuloras: "túlóra", egyeb: "egyéb" };
@@ -161,11 +184,6 @@
   };
   const icon = (n, cls = "icon") => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${ICONS[n]}</svg>`;
 
-  const REST = {
-    pihenes: { c: "green", icon: "battery", label: "Feltöltődtem" },
-    dolgoztam: { c: "gold", icon: "briefcase", label: "Dolgoztam" },
-    menekules: { c: "danger", icon: "batteryLow", label: "Csak menekültem" },
-  };
 
   const TABS = [
     { k: "overview", label: "Áttekintés", icon: "grid" },
@@ -643,7 +661,7 @@
   function dayAreas(ci) {
     const s = new Set(ci.areas || []);
     const ra = rechargeArea();
-    if (ci.rest === "pihenes" && ra) s.add(ra.k); // a feltöltődős nap a „feltöltődés” területbe számít
+    if (ra && ci.rest && restOf(ci.rest).role === "recharge") s.add(ra.k); // a feltöltő nap a „feltöltődés” területbe számít
     return s;
   }
   // Kiesett napok (betegség stb.): ezeken a napokon a terv nem kérhető számon, ezért a heti
@@ -657,7 +675,7 @@
   function statsFor(days) {
     const areas = Object.fromEntries(areasAll().map((a) => [a.k, 0]));
     const sa = socialArea();
-    const plan = { igen: 0, reszben: 0, nem: 0 }, took = [], rest = { pihenes: 0, dolgoztam: 0, menekules: 0 }, energy = [];
+    const plan = { igen: 0, reszben: 0, nem: 0 }, took = [], rest = Object.fromEntries(restsAll().map((r) => [r.k, 0])), energy = [];
     const social = { n: 0, offPlan: 0, irany: { igen: 0, jolesett: 0 }, cost: { ido: 0, penz: 0, fokusz: 0 } };
     let filled = 0;
     for (const d of days) {
@@ -666,7 +684,7 @@
       dayAreas(ci).forEach((k) => { if (k in areas) areas[k]++; });
       if (ci.plan in plan) plan[ci.plan]++;
       if (ci.plan === "reszben" || ci.plan === "nem") took.push({ day: d, plan: ci.plan, reasons: ci.took || [] });
-      if (ci.rest in rest) rest[ci.rest]++;
+      if (ci.rest) rest[ci.rest] = (rest[ci.rest] || 0) + 1;
       energy.push(typeof ci.energy === "number" ? ci.energy : null);
       if (sa && (ci.areas || []).includes(sa.k)) {
         social.n++;
@@ -748,7 +766,10 @@
     // Energia és napi állapot.
     if (st.energyAvg != null && energyPrev != null && energyPrev - st.energyAvg >= 0.5)
       alerts.push(`Energia: csökken (az előző hetek átlaga ${round1(energyPrev)}, most ${round1(st.energyAvg)}).`);
-    if (st.rest.menekules >= 3) alerts.push(`Napi állapot: ${st.rest.menekules} napon „csak menekültem”.`);
+    restsList().filter((x) => x.role === "warn").forEach((x) => {
+      const n = st.rest[x.k] || 0;
+      if (n >= 3) alerts.push(`Napi állapot: ${n} napon „${x.label.toLowerCase()}”.`);
+    });
 
     const month = incomeMonthKey(parseDay(sunday));
     const inc = month === state.incomeMonth ? state.income : state.incomeHistory[month];
@@ -867,8 +888,8 @@
 
   function restDisplay(k) {
     if (!k) return `<div class="empty">Még nincs mai bejegyzés — a Napi napló fülön tudod jelölni.</div>`;
-    const r = REST[k];
-    return `<div class="rest-display" style="--c:var(--c-${r.c});--t:var(--c-${r.c}-tint);--x:var(--c-${r.c}-text)">${icon(r.icon)} ${r.label}</div>`;
+    const r = restOf(k);
+    return `<div class="rest-display" style="--c:var(--c-${r.c});--t:var(--c-${r.c}-tint);--x:var(--c-${r.c}-text)">${icon(r.icon)} ${esc(r.label)}</div>`;
   }
 
   // ---------- vásárlási lista ----------
@@ -1008,6 +1029,7 @@
         docs.push(["config", {
           blocks: blocksAll().map((b) => ({ id: b.k, label: b.label, color: b.c, hidden: b.hidden })),
           areas: areasAll().map((a) => ({ id: a.k, label: a.label, social: a.social, hidden: a.hidden })),
+          rests: restsAll().map((r) => ({ id: r.k, label: r.label, hidden: r.hidden })),
         }]);
         await Promise.all(docs.map(async ([id, body]) => ref.doc(id).set({ updatedAt: now, blob: await HidCrypto.sealObj(listKey, body) })));
       } catch { /* következő szerkesztéskor újra próbálja */ }
@@ -1133,7 +1155,7 @@
       ${sec("Hová ment a hét (nap / terv)", `<div class="r-areas">${areaRows}</div>${r.offDays && r.offDays.length ? `<p class="r-off">${icon("pause", "icon icon-sm")} ${r.offDays.length} nap kiesés (${r.offDays.map((d) => WEEKDAYS[isoDow(d)].toLowerCase()).join(", ")}) — a terv ehhez arányosan kisebb.</p>` : ""}<p class="small">A függőleges vonal a heti terv; ami túlmegy rajta, az több a tervezettnél.</p>`)}
       ${sec("Ment a terv szerint a nap?", `<div class="r-kv"><span>igen <b class="font-data">${p.igen}</b></span><span>részben <b class="font-data">${p.reszben}</b></span><span>nem <b class="font-data">${p.nem}</b></span></div>${took}`, "gold")}
       ${sec("Energia", `<div class="r-energy">${ebars}</div><p class="small">Átlag: <b class="font-data">${r.energyAvg != null ? round1(r.energyAvg) : "–"}</b>${r.energyPrev != null ? ` · az előző hetek átlaga: <b class="font-data">${round1(r.energyPrev)}</b>` : ""}</p>`, "blue")}
-      ${sec("Napi állapot", `<div class="r-kv">${Object.entries(REST).map(([k, x]) => `<span><i style="background:var(--c-${x.c})"></i>${x.label} <b class="font-data">${r.rest[k]}</b></span>`).join("")}</div>`, "gold")}
+      ${sec("Napi állapot", `<div class="r-kv">${restsShown(r.rest || {}).map((x) => `<span><i style="background:var(--c-${x.c})"></i>${esc(x.label)} <b class="font-data">${(r.rest || {})[x.k] || 0}</b></span>`).join("")}</div>`, "gold")}
       ${sa || s.n ? sec(`${esc(sa ? sa.label : "Társas")} idő`, s.n
         ? `<div class="r-kv"><span>alkalom <b class="font-data">${s.n}</b></span><span>terven kívül <b class="font-data">${s.offPlan}</b></span><span>az irányomba vitt <b class="font-data">${s.irany.igen}</b></span><span>csak jólesett <b class="font-data">${s.irany.jolesett}</b></span></div>
            <p class="small">Sokat vitt el: idő ${s.cost.ido} · pénz ${s.cost.penz} · fókusz ${s.cost.fokusz} alkalommal</p>`
@@ -1279,7 +1301,7 @@
         ${ci.plan === "reszben" || ci.plan === "nem" ? q("Mi vitte el?", Object.entries(TOOK).map(([v, l]) => btn("took", v, l, has("took", v))).join("")) : ""}
         ${q("Energia ma <span class=\"small\">(1 = kimerült, 5 = tele)</span>", [1, 2, 3, 4, 5].map((v) => btn("energy", v, v, ci.energy === v, 'style="min-width:44px"')).join(""))}
         ${q("Mire ment érdemi idő?", areasList().map((a) => btn("areas", a.k, esc(a.label), has("areas", a.k), `style="--c:var(--c-${a.c})"`)).join(""))}
-        ${q("Napi állapot", Object.entries(REST).map(([v, r]) => btn("rest", v, r.label, ci.rest === v, `style="--c:var(--c-${r.c})"`)).join(""))}
+        ${q("Napi állapot", restsList().map((r) => btn("rest", r.k, esc(r.label), ci.rest === r.k, `style="--c:var(--c-${r.c})"`)).join(""))}
         ${tarsas ? `<div class="q-sub">${q(`${esc(sa.label)}: visz valamerre?`, Object.entries(IRANY).map(([v, l]) => btn("irany", v, l, ci.irany === v)).join(""))}
           ${q("Mit vitt el sokat? <span class=\"small\">(nem kötelező)</span>", Object.entries(COST).map(([v, l]) => btn("cost", v, l, has("cost", v))).join(""))}
           ${!planFor(day).socialDays.includes(isoDow(day)) ? `<p class="small">Ez terven kívüli társas nap (a terved szerint ${planFor(day).socialDays.map((n) => WEEKDAYS[n].toLowerCase()).join(", ")} a társas nap).</p>` : ""}</div>` : ""}
@@ -1287,7 +1309,7 @@
           <textarea class="field-input anchor" data-anchor="${day}" rows="2" maxlength="300" aria-label="Horgonymondat">${esc(ci.anchor || "")}</textarea></div>`;
       // Az elmúlt 4 hét hetekre bontva (hétfőtől vasárnapig): napi állapot és alatta az energia.
       const monday = addDays(today, 1 - isoDow(today));
-      const counts = { pihenes: 0, dolgoztam: 0, menekules: 0 };
+      const counts = {};
       const head = `<div class="wk wk-head"><span></span>${Object.values(WEEKDAYS).map((w) => `<span>${w.slice(0, w === "Szerda" || w === "Szombat" ? 3 : w === "Csütörtök" ? 2 : 1)}</span>`).join("")}</div>`;
       const weeks = [3, 2, 1, 0].map((back) => {
         const mon = addDays(monday, -7 * back);
@@ -1296,16 +1318,16 @@
           const d = addDays(mon, i);
           if (d > today) return `<span class="wk-day future"><span class="dot"></span><span class="ebar"></span></span>`;
           const c = checkin(d), v = c.rest;
-          if (v) counts[v]++;
+          if (v) counts[v] = (counts[v] || 0) + 1;
           if (c.energy) en.push(c.energy);
-          return `<span class="wk-day${d === today ? " today" : ""}" title="${fmtDate(d)}${v ? " — " + REST[v].label : ""}${c.energy ? " — energia " + c.energy : ""}">
-            <span class="dot" style="background:${v ? `var(--c-${REST[v].c})` : "var(--surface-2)"}"></span>
+          return `<span class="wk-day${d === today ? " today" : ""}" title="${fmtDate(d)}${v ? " — " + esc(restOf(v).label) : ""}${c.energy ? " — energia " + c.energy : ""}">
+            <span class="dot" style="background:${v ? `var(--c-${restOf(v).c})` : "var(--surface-2)"}"></span>
             <span class="ebar"><i style="height:${(c.energy || 0) * 20}%"></i></span></span>`;
         }).join("");
         const avg = en.length ? round1(en.reduce((a, b) => a + b, 0) / en.length) : null;
         return `<div class="wk"><div class="wk-l"><b>${back === 0 ? "Ez a hét" : weekRange(mon)}</b>${back === 0 ? `<span class="small">${weekRange(mon)}</span>` : ""}<span class="small">energia átlag: <b class="font-data">${avg ?? "–"}</b></span></div>${cells}</div>`;
       }).join("");
-      const legend = Object.entries(REST).map(([k, r]) => `<span><i style="background:var(--c-${r.c})"></i>${r.label}: <b class="font-data">${counts[k]}</b></span>`).join("");
+      const legend = restsShown(counts).map((r) => `<span><i style="background:var(--c-${r.c})"></i>${esc(r.label)}: <b class="font-data">${counts[r.k] || 0}</b></span>`).join("");
       return `<div class="stack">
         ${card(eyebrow("Napi kártya", "gold") + form, "gold")}
         ${card(eyebrow("Az elmúlt 4 hét") + `<p class="small" style="margin:0 0 6px">Felül a napi állapot, alatta az energia (1–5).</p>${head}${weeks}<div class="legend">${legend}</div>`)}
@@ -1387,7 +1409,12 @@
           ${name("relations", x, "pl. Új barátok")}
           <input class="field-input" maxlength="120" data-setup="relations|${esc(x.id)}|desc" value="${esc(x.desc || "")}" placeholder="tettem valamit, ami közelebb visz…" aria-label="Leírás">
           ${hideBtn("relations", x)}</div>`).join("");
-      const hidden = [["blocks", "Ág"], ["areas", "Terület"], ["incomeSources", "Bevételi forrás"], ["relations", "Kapcsolat"]]
+      const rests = vis("rests").map((x, i, a) => { const role = ROLE_ICON[x.role] ? x.role : "neutral"; return `<div class="set-row">
+          ${moveBtns("rests", x, i, a.length)}${name("rests", x, "pl. Feltöltődtem")}
+          <select class="field-input" data-setup="rests|${esc(x.id)}|color" aria-label="Szín" style="border-left:6px solid var(--c-${x.color})">${REST_COLORS.map(([v, l]) => `<option value="${v}"${x.color === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+          <select class="field-input" data-setup="rests|${esc(x.id)}|role" aria-label="Szerep">${REST_ROLES.map(([v, l]) => `<option value="${v}"${role === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+          ${hideBtn("rests", x)}</div>`; }).join("");
+      const hidden =[["blocks", "Ág"], ["areas", "Terület"], ["incomeSources", "Bevételi forrás"], ["relations", "Kapcsolat"], ["rests", "Napi állapot"]]
         .flatMap(([list, l]) => S[list].filter((x) => x.hidden).map((x) => `<div class="between"><span>${l}: ${esc(x.label || "(név nélkül)")}</span>
           <button class="link" data-act="setupShow" data-list="${list}" data-id="${esc(x.id)}">Visszaállítás</button></div>`)).join("");
 
@@ -1395,8 +1422,10 @@
         ${state.setup ? "" : card(`<p class="desc" style="margin:0">Most a kezdőnevek látszanak. Amint itt bármit átírsz, a saját neveid lépnek a helyükre.</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"')}
         ${card(eyebrow("Ágak a telefonon", "green") + `<p class="desc">A telefonos jegyzet blokkjai. Az „Áttekintésben” jelölésűek az Áttekintés fülön is látszanak, és a heti anyag szól, ha hetek óta nem nyúltál hozzájuk. A változás a telefonon a következő megnyitáskor jelenik meg.</p>
           <div class="stack tight">${blocks}</div>${add("blocks", "Új ág")}`, "green")}
-        ${card(eyebrow("Területek — amikre időt fordítasz", "purple") + `<p class="desc">A napi kártyán ezekből választasz („Mire ment érdemi idő?”). A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). „Csak gyűjt”: nincs heti cél, nincs a keréken, a heti anyagban „N nap”. „Társas”: ehhez jönnek a társas kérdések (egy lehet). „Feltöltődés”: ide számít a „Feltöltődtem” nap is (egy lehet).</p>
+        ${card(eyebrow("Területek — amikre időt fordítasz", "purple") + `<p class="desc">A napi kártyán ezekből választasz („Mire ment érdemi idő?”). A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). „Csak gyűjt”: nincs heti cél, nincs a keréken, a heti anyagban „N nap”. „Társas”: ehhez jönnek a társas kérdések (egy lehet). „Feltöltődés”: ide számít a „feltöltő” napi állapot is (egy lehet).</p>
           <div class="stack tight">${areas}</div>${add("areas", "Új terület")}`, "purple")}
+        ${card(eyebrow("Napi állapot", "gold") + `<p class="desc">A napi kártya utolsó előtti kérdése: milyen volt a nap. Szerep: „feltöltő” = a feltöltődés területbe is számít, és aznap zöldes a háttér; „figyelmeztető” = ha egy héten legalább 3 nap ilyen, a heti anyag szól; „semleges” = csak gyűjt. A régi napok nem változnak: egy átnevezett állapot a régi napokon is az új nevével látszik.</p>
+          <div class="stack tight">${rests}</div>${add("rests", "Új állapot")}`, "gold")}
         ${card(eyebrow("Bevétel", "gold") + `<p class="desc">A havi bevétel ezekből a forrásokból adódik össze (Utak fül). Egy megszüntetett forrás ebben a hónapban beírt összege megmarad.</p>
           <div class="stack tight">${sources || `<div class="empty">Nincs bevételi forrás.</div>`}</div>${add("incomeSources", "Új forrás")}
           <div class="kicker" style="margin-top:18px">Küszöbök (havi nettó)</div><div class="grid4">
@@ -1498,7 +1527,7 @@
       const latest = latestReport();
       if (tab === "weekly" && latest && state.reportSeen !== latest.week && (!reportWeek || reportWeek === latest.week)) { state.reportSeen = latest.week; scheduleSave(); }
       const D = derived();
-      const bg = D.restToday === "pihenes" ? "var(--bg-rest)" : D.restToday === "dolgoztam" ? "var(--bg-work)" : D.restToday === "menekules" ? "var(--bg-flee)" : "";
+      const bg = D.restToday ? ROLE_BG[restOf(D.restToday).role] : "";
       document.body.style.backgroundColor = bg;
       $("#tabs").innerHTML = TABS.map((t) => `<button class="tab-btn${tab === t.k ? " active" : ""}" data-act="go" data-v="${t.k}">${icon(t.icon, "icon icon-sm")} ${t.label}</button>`).join("");
       $("#view").innerHTML = VIEWS[tab](D);
@@ -1576,6 +1605,7 @@
     let ok = true;
     mutate((s) => {
       if (!s.setup) s.setup = { v: 2, ...clone(NEUTRAL_SETUP), doneAt: null };
+      if (!s.setup.rests) s.setup.rests = clone(DEFAULT_RESTS); // a napi állapotok az első módosításkor kerülnek a fiók adatába
       ok = fn(s.setup, s) !== false;
     }, rerender);
     mirrorSched();
@@ -1584,7 +1614,7 @@
   const visibleOf = (st, list) => st[list].filter((x) => !x.hidden);
   const wheelCount = (st) => st.areas.filter((x) => !x.hidden && !x.collect).length;
   function setupAdd(list) {
-    const st = state.setup || NEUTRAL_SETUP;
+    const st = SETUP();
     if (visibleOf(st, list).length >= SETUP_MAX[list]) return flash(`Legfeljebb ${SETUP_MAX[list]} lehet.`);
     if (list === "areas" && wheelCount(st) >= SETUP_MAX.wheel) return flash(`Az élet-kerékre legfeljebb ${SETUP_MAX.wheel} terület fér. Egy meglévőt jelölj „csak gyűjt”-nek, vagy szüntesd meg.`, 5000);
     const id = newId();
@@ -1595,20 +1625,22 @@
       if (list === "areas") { su.areas.push({ id, label: "", color, target: 1 }); curPlanFor(s).targets[id] = 1; }
       if (list === "incomeSources") su.incomeSources.push({ id, label: "" });
       if (list === "relations") su.relations.push({ id, label: "", desc: "" });
+      if (list === "rests") su.rests.push({ id, label: "", color, role: "neutral" });
     });
     const n = $(`[data-setup="${list}|${id}|label"]`); if (n) n.focus();
   }
   function setupHide(list, id) {
-    const st = state.setup || NEUTRAL_SETUP, x = st[list].find((y) => y.id === id);
+    const st = SETUP(), x = st[list].find((y) => y.id === id);
     if (!x) return;
     if (list === "blocks" && visibleOf(st, "blocks").length <= 1) return flash("Legalább egy ág kell a telefonra.");
     if (list === "areas" && !x.collect && wheelCount(st) <= 1) return flash("Legalább egy heti céllal mért terület kell.");
-    const what = { blocks: "ágat", areas: "területet", incomeSources: "bevételi forrást", relations: "kapcsolatot" }[list];
+    if (list === "rests" && visibleOf(st, "rests").length <= 2) return flash("Legalább két napi állapot kell.");
+    const what = { blocks: "ágat", areas: "területet", incomeSources: "bevételi forrást", relations: "kapcsolatot", rests: "napi állapotot" }[list];
     if (!confirm(`Megszünteted ezt a(z) ${what}: „${x.label || "(név nélkül)"}”? Nem törlődik: a régi adat megmarad, és a Személyre szabás fül alján visszaállítható.`)) return;
     editSetup((su) => { su[list].find((y) => y.id === id).hidden = true; });
   }
   function setupShow(list, id) {
-    const st = state.setup || NEUTRAL_SETUP, x = st[list].find((y) => y.id === id);
+    const st = SETUP(), x = st[list].find((y) => y.id === id);
     if (!x) return;
     if (visibleOf(st, list).length >= SETUP_MAX[list]) return flash(`Legfeljebb ${SETUP_MAX[list]} lehet: előbb szüntess meg egy másikat.`, 4000);
     if (list === "areas" && !x.collect && wheelCount(st) >= SETUP_MAX.wheel) return flash(`Az élet-kerékre legfeljebb ${SETUP_MAX.wheel} terület fér.`, 4000);
@@ -1630,7 +1662,7 @@
     });
   }
   function setupFlag(list, id, f, on) {
-    const st = state.setup || NEUTRAL_SETUP, x = st[list].find((y) => y.id === id);
+    const st = SETUP(), x = st[list].find((y) => y.id === id);
     if (!x) return render();
     if (list === "areas" && f === "collect" && !on && wheelCount(st) >= SETUP_MAX.wheel) { flash(`Az élet-kerékre legfeljebb ${SETUP_MAX.wheel} terület fér.`, 4000); return render(); }
     if (list === "areas" && f === "collect" && on && wheelCount(st) <= 1) { flash("Legalább egy heti céllal mért terület kell."); return render(); }
@@ -1892,7 +1924,7 @@
     } else if (t.dataset.setup) {
       const [list, sid, f] = t.dataset.setup.split("|");
       const max = f === "desc" ? 120 : 40;
-      editSetup((su) => { const x = su[list].find((y) => y.id === sid); if (x) x[f] = String(t.value).slice(0, max); }, f === "color");
+      editSetup((su) => { const x = su[list].find((y) => y.id === sid); if (x) x[f] = String(t.value).slice(0, max); }, f === "color" || f === "role");
     } else if (t.dataset.auto) {
       const [aid, f] = t.dataset.auto.split("|");
       mutate((s) => {
