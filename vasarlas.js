@@ -162,7 +162,7 @@ const Vasarlas = (() => {
     if (code && keyChecked && !key && !pairing && logged() && !iosHandoff()) pair(code);
   }
   async function unpair() {
-    if (!confirm("Törlöd a párosítást ezen a telefonon? A lista a laptopon megmarad, ide később újra párosíthatod.")) return;
+    if (!(await Kerdes.ask("Törlöd a párosítást ezen a telefonon?", "A lista a laptopon megmarad, ide később újra párosíthatod."))) return;
     stop();
     await KeyDB.clear();
     key = null; justPaired = false;
@@ -306,7 +306,7 @@ const Vasarlas = (() => {
     const act = b.dataset.shopAct, row = b.closest("[data-shop]"), id = row && row.dataset.shop;
     const w = id && read(CACHE)[id];
     if (act === "toggle" && w) change(id, { done: !w.done, doneAt: w.done ? null : Date.now() });
-    else if (act === "del" && w) { if (confirm(`Törlöd: „${w.text}”?`)) change(id, { deleted: true }); }
+    else if (act === "del" && w) Kerdes.ask("Törlöd ezt a tételt?", `„${w.text}”`).then((ok) => { if (ok && read(CACHE)[id]) change(id, { deleted: true }); });
     else if (act === "unpair") unpair();
     else if (act === "more") { showAll = !showAll; render(); }
     else if (act === "bought") { showBought = !showBought; render(); }

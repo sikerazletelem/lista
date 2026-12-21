@@ -198,3 +198,19 @@ body.foreign #ma, body.foreign #heti, body.foreign #blocks, body.foreign #vasarl
 .sync .foreign-box { width: 100%; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
 .sync .foreign-box p { margin: 0 0 8px; }
 .sync .foreign-box .wipe { background: var(--eng); color: #fff; text-decoration: none; padding: 8px 12px; border-radius: 8px; margin: 4px 8px 4px 0; }
+
+/* Saját kérdőablak (kerdes.js), a böngésző sima confirm() ablaka helyett */
+dialog.kerdes { width: min(340px, calc(100vw - 40px)); padding: 0; border: 0; border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 48px rgba(20,30,28,.28), 0 2px 8px rgba(20,30,28,.12); }
+dialog.kerdes::backdrop { background: rgba(14,20,18,.45); }
+.kerdes-b { padding: 22px 20px 18px; }
+.kerdes-t { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.kerdes-d { margin: 8px 0 0; font-size: 15px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.kerdes-g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.kerdes-g button { height: 48px; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; }
+.kerdes-no { background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); }
+.kerdes-ok { background: var(--rd); color: #fff; border: 0; }
+@media (prefers-color-scheme: dark) {
+  dialog.kerdes { border: 1px solid var(--border); }
+  dialog.kerdes::backdrop { background: rgba(0,0,0,.6); }
+  .kerdes-ok { color: #1B2422; }
+}

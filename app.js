@@ -122,16 +122,21 @@ document.addEventListener("click", (e) => {
     if (it.later) upd.order = Math.max(orderKey(it), ...live(k).filter((i) => !i.done && !i.later).map((i) => orderKey(i) + 1));
     save(upd);
   }
-  else if (act === "del" && it) { if (confirm(`Törlöd: „${it.text}”?`)) save({ ...it, deleted: true, updatedAt: Date.now() }); }
+  else if (act === "del" && it) {
+    Kerdes.ask("Törlöd ezt a tételt?", `„${it.text}”`).then((ok) => {
+      const cur = ok && items.find((x) => x.id === it.id); // a válasz alatt szinkronnal változhatott
+      if (cur && !cur.deleted) save({ ...cur, deleted: true, updatedAt: Date.now() });
+    });
+  }
   else if (act === "showdone") { showDone[k] = !showDone[k]; renderBlock(k); }
-  else if (act === "clear") {
-    if (!confirm("Törlöd a kész tételeket ebből a blokkból?")) return;
+  else if (act === "clear") Kerdes.ask("Törlöd a kész tételeket ebből a blokkból?").then((ok) => {
+    if (!ok) return;
     const now = Date.now();
     const changed = live(k).filter((i) => i.done).map((i) => ({ ...i, deleted: true, updatedAt: now }));
     changed.forEach((c) => { items[items.findIndex((x) => x.id === c.id)] = c; });
     renderBlock(k);
     Store.putMany(changed).then(() => { setStatus("Mentve a telefonon"); changed.forEach(syncPush); }).catch(() => setStatus("A mentés nem sikerült — próbáld újra."));
-  }
+  });
 });
 
 let editTimer = null;
@@ -362,7 +367,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   if (t.dataset.sync === "open") { syncLoginOpen = true; renderSync({ loggedIn: false }); }
   else if (t.dataset.sync === "out") { Sync.logout(); }
-  else if (t.dataset.sync === "wipe") { if (confirm("Törlöd a másik fiók adatait erről a telefonról? A felhőben lévő adataihoz ez nem nyúl.")) Sync.wipeLocal(); }
+  else if (t.dataset.sync === "wipe") Kerdes.ask("Törlöd a másik fiók adatait erről a telefonról?", "A felhőben lévő adataihoz ez nem nyúl.").then((ok) => { if (ok) Sync.wipeLocal(); });
 });
 window.addEventListener("online", syncFlush);
 try {
