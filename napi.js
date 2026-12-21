@@ -27,8 +27,6 @@ const Napi = (() => {
     const r = c && c.rests ? c.rests.filter((x) => !x.hidden) : [];
     return r.length ? r.map((x) => [esc(x.id), esc(x.label)]) : REST;
   };
-  const IRANY = [["igen", "igen, az irányomba"], ["jolesett", "csak jólesett"]];
-  const COST = [["ido", "idő"], ["penz", "pénz"], ["fokusz", "fókusz"]];
   const MULTI = ["took", "areas", "cost"];
   const REPORT_HOUR = 16; // vasárnap ettől kész a heti anyag a Kiértékelőben
 
@@ -164,7 +162,7 @@ const Napi = (() => {
     const one = (f) => (v) => e[f] === v, many = (f) => (v) => has(f, v);
     const q = (label, body) => `<div class="q"><div class="q-l">${label}</div>${body}</div>`;
     const miss = e.plan === "reszben" || e.plan === "nem";
-    const areas = areaConf(), sa = areas.find((a) => a.social);
+    const areas = areaConf();
     el.innerHTML = `
       <section class="block napi">
         <div class="bhead"><h2>Napi kártya</h2>
@@ -176,9 +174,6 @@ const Napi = (() => {
           ${q("Energia ma <span>(1 = kimerült, 5 = tele)</span>", opts("energy", ENERGY, (v) => e.energy === v))}
           ${areas.length ? q("Mire ment érdemi idő?", opts("areas", areas.map((a) => [esc(a.id), esc(a.label)]), many("areas"))) : ""}
           ${q("Napi állapot", opts("rest", restConf(), one("rest")))}
-          ${sa && has("areas", sa.id) ? `<div class="q-sub">
-            ${q(`${esc(sa.label)}: visz valamerre?`, opts("irany", IRANY, one("irany")))}
-            ${q("Mit vitt el sokat? <span>(nem kötelező)</span>", opts("cost", COST, many("cost")))}</div>` : ""}
           ${q(`Mire fogsz emlékezni ${yest ? "a tegnapi" : "a mai"} napból?`, `<textarea class="anchor" data-napi-text="anchor" rows="2" maxlength="300" aria-label="Horgonymondat">${esc(e.anchor || "")}</textarea>`)}
           <div class="napi-status" id="napi-status"></div>
         </div>
