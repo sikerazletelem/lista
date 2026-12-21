@@ -134,7 +134,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 /* vásárlási lista (a Napi kártya felett): fix magasság, a tételek görgethetők */
 #vasarlas { margin-top: 16px; }
 .block.shop { --c: var(--wl); --t: var(--wl-tint); }
-.shop-list { height: 330px; overflow-y: auto; padding: 4px 8px 0; overscroll-behavior: contain; }
+.shop-list { padding: 4px 8px 0; }
 .shop .item { gap: 4px; }
 .stxt { flex: 1; min-width: 0; padding: 10px 2px; overflow-wrap: anywhere; }
 .item.done .stxt { color: var(--faint); text-decoration: line-through; }

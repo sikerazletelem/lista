@@ -245,6 +245,10 @@ const Vasarlas = (() => {
       : n ? "Felküldésre vár…" : "Szinkronban a laptoppal.";
   }
 
+  // A lista nem görget külön (a lap görgetését zavarta): alapból az első OPEN_LIMIT nyitott tétel
+  // látszik, a többi és a megvett tételek egy-egy gombbal nyílnak.
+  const OPEN_LIMIT = 8;
+  let showAll = false, showBought = false;
   function render() {
     renderPar();
     const el = $("#vasarlas");
@@ -253,11 +257,10 @@ const Vasarlas = (() => {
     // Ha épp gépelsz az új tétel mezőben, egy távoli frissítés ne vigye el a szöveget.
     const prevForm = $("#shopAdd");
     const keep = prevForm && { t: prevForm.t.value, p: prevForm.p.value, focus: document.activeElement && prevForm.contains(document.activeElement) ? document.activeElement.name : null };
-    const scroll = $(".shop-list") ? $(".shop-list").scrollTop : 0;
     const items = list();
-    const open = items.filter((w) => !w.done);
+    const open = items.filter((w) => !w.done), bought = items.filter((w) => w.done);
     const sum = (arr) => arr.reduce((a, w) => a + (Number(w.price) || 0), 0);
-    const left = sum(open), bought = sum(items.filter((w) => w.done)), all = left + bought;
+    const left = sum(open), boughtSum = sum(bought), all = left + boughtSum;
     const row = (w) => `
       <div class="item${w.done ? " done" : ""}" data-shop="${w.id}">
         <button class="check" data-shop-act="toggle" aria-label="Megvettem" aria-pressed="${!!w.done}"><span class="box">${CHECK}</span></button>
@@ -268,8 +271,11 @@ const Vasarlas = (() => {
     el.innerHTML = `
       <section class="block shop">
         <div class="bhead"><h2>Vásárlási lista</h2><span class="count">${open.length} hátra</span></div>
-        <div class="shop-list">${items.length ? items.map(row).join("") : '<div class="empty">Üres a lista.</div>'}</div>
-        ${all ? `<div class="shop-total"><div><span>Még hátra: <b>${kFmt(left)}</b></span><span>megvéve ${kFmt(bought)} / ${kFmt(all)}</span></div><div class="bar"><i style="width:${(bought / all) * 100}%"></i></div></div>` : ""}
+        <div class="shop-list">${open.length ? (showAll ? open : open.slice(0, OPEN_LIMIT)).map(row).join("") : `<div class="empty">${bought.length ? "Minden megvan." : "Üres a lista."}</div>`}${showBought ? bought.map(row).join("") : ""}</div>
+        ${open.length > OPEN_LIMIT || bought.length ? `<div class="doneBar">
+          ${open.length > OPEN_LIMIT ? `<button data-shop-act="more">${showAll ? "Kevesebb" : `További ${open.length - OPEN_LIMIT} tétel`}</button>` : "<span></span>"}
+          ${bought.length ? `<button data-shop-act="bought">${showBought ? "Megvett tételek elrejtése" : `Megvett tételek (${bought.length})`}</button>` : ""}</div>` : ""}
+        ${all ? `<div class="shop-total"><div><span>Még hátra: <b>${kFmt(left)}</b></span><span>megvéve ${kFmt(boughtSum)} / ${kFmt(all)}</span></div><div class="bar"><i style="width:${(boughtSum / all) * 100}%"></i></div></div>` : ""}
         <form class="add" id="shopAdd">
           <input type="text" name="t" enterkeyhint="done" autocomplete="off" placeholder="Új tétel…" aria-label="Új tétel: Vásárlási lista">
           <input type="number" name="p" inputmode="decimal" min="0" step="any" placeholder="k" aria-label="Összeg (ezer Ft)" class="kprice">
@@ -277,7 +283,6 @@ const Vasarlas = (() => {
         </form>
         <div class="shop-foot"><span id="shop-status"></span></div>
       </section>`;
-    $(".shop-list").scrollTop = scroll;
     if (keep) {
       const f = $("#shopAdd");
       f.t.value = keep.t; f.p.value = keep.p;
@@ -303,9 +308,15 @@ const Vasarlas = (() => {
     if (act === "toggle" && w) change(id, { done: !w.done, doneAt: w.done ? null : Date.now() });
     else if (act === "del" && w) { if (confirm(`Törlöd: „${w.text}”?`)) change(id, { deleted: true }); }
     else if (act === "unpair") unpair();
+    else if (act === "more") { showAll = !showAll; render(); }
+    else if (act === "bought") { showBought = !showBought; render(); }
   });
   window.addEventListener("online", () => { flush(); watch(); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); watch(); } });
+  // A lenyitott rész csak addig marad nyitva, amíg az app előtérben van (mint az „Egész hét”).
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (showAll || showBought) { showAll = showBought = false; render(); } }
+    else { flush(); watch(); }
+  });
 
   KeyDB.get().then((k) => { key = k; keyChecked = true; shareKey(k); render(); refreshSyncBar(); if (key) { watch(); flush(); } else autoPair(); });
 
