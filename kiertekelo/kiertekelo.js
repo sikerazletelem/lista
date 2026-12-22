@@ -136,7 +136,19 @@
     const s = (state && state.setup) || NEUTRAL_SETUP;
     return s.rests && s.tooks ? s : { ...s, rests: s.rests || DEFAULT_RESTS, tooks: s.tooks || DEFAULT_TOOKS };
   };
-  const blocksAll = () => SETUP().blocks.map((b) => ({ k: b.id, label: b.label, c: b.color, watch: !!b.watch, hidden: !!b.hidden }));
+  // Az ágak ikonja a teendő-keréken (2026-12-22): a választott (blocks[].icon), különben az azonosítóhoz illő,
+  // különben a listában az első, amit még egy ág sem használ.
+  const BLOCK_ICONS = [["route", "útvonal"], ["home", "ház"], ["heart", "szív"], ["cart", "kosár"], ["book", "könyv"], ["briefcase", "táska"], ["users", "emberek"], ["sparkle", "csillag"], ["sun", "nap"], ["dumbbell", "súlyzó"], ["calendar", "naptár"], ["bulb", "villanykörte"]];
+  const BLOCK_ICON = { mernoki: "route", ingatlanpiaci: "home", maganeleti: "heart", napivasarlas: "cart", munka: "briefcase", otthon: "home", vasarlas: "cart", bevasarlas: "cart", tanulas: "book" };
+  function blocksAll() {
+    const list = SETUP().blocks, own = (b) => (BLOCK_ICONS.some(([k]) => k === b.icon) ? b.icon : BLOCK_ICON[b.id]);
+    const used = new Set(list.map(own).filter(Boolean));
+    return list.map((b) => {
+      const ic = own(b) || (BLOCK_ICONS.find(([k]) => !used.has(k)) || BLOCK_ICONS[0])[0];
+      used.add(ic);
+      return { k: b.id, label: b.label, c: b.color, icon: ic, watch: !!b.watch, hidden: !!b.hidden };
+    });
+  }
   const blocksList = () => blocksAll().filter((b) => !b.hidden);
   const areasAll = () => SETUP().areas.map((a) => ({ k: a.id, label: a.label, c: a.color, icon: AREA_ICON[a.id] || "compass", target: Number(a.target) || 0,
     why: a.why || "", counts: a.counts || "", cue: a.cue || "", since: a.since || "", kind: areaKind(a), collect: !!a.collect, social: !!a.social, recharge: !!a.recharge, hidden: !!a.hidden }));
@@ -191,6 +203,9 @@
     briefcase: '<rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M8 7.5V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1.5M3 12.5h18"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
     grip: '<path d="M7 8h10M7 12h10M7 16h10"/>',
+    home: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5M10 20v-6h4v6"/>',
+    cart: '<path d="M3 4h3l2.5 11H18l2-8H7"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+    book: '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500ZM12 6.500v13"/>',
     dumbbell: '<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',
     chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
     calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -303,7 +318,7 @@
   let listKey = null, shopItems = new Map(), shopState = "unknown", shopCode = null, showCode = false, unsubShop = null;
   let itemsLoaded = false, daysLoaded = false, logDay = null, reportWeek = null, planOpen = false, quarterOpen = false, schedWeek = null;
   let unsubItems = null, unsubState = null, unsubDays = null, idleTimer = null, saveTimer = null, lastSavedAt = 0, savePromise = null;
-  let tab = "overview", jegyzetDone = false, lookMore = false, countsOpen = false; // lookMore: a „További jelzések”, countsOpen: a „Nyitott tételek száma” nyitva van-e
+  let tab = "overview", jegyzetDone = false, lookMore = false; // lookMore: a „További jelzések” nyitva van-e
   const timing = {};
   try { const t = localStorage.getItem(TAB_KEY); if (TABS.some((x) => x.k === t)) tab = t; } catch {}
 
@@ -1146,19 +1161,51 @@
     return list.length ? `<div class="open-sig"><span class="small">Nyitva tartva:</span>${list.map((a) => { const n = D.week7.areas[a.k] || 0;
       return `<span class="${[n && "on", D.focus === a.k && "focus"].filter(Boolean).join(" ")}" style="--c:var(--c-${a.c})"><i></i>${esc(a.label || "(név nélkül)")}: ${n ? "volt a héten" : "nem volt"}${D.focus === a.k ? " · fókusz" : ""}</span>`; }).join("")}</div>` : "";
   }
+  // A két kerék közös mérete (cx, cy, a belső kör sugara) és egy szelet alakja. A data-w-ből nő ki a szelet, ha
+  // középre kattintanak (spinWheel): „belső sugár|külső sugár|kezdőszög|végszög|a teljes szelet külső sugara”.
+  const WHEEL = { cx: 400, cy: 300, innerR: 58 };
+  function wedgePath(r0, r, a1, a2) {
+    const pt = (q, a) => { const rad = (a * Math.PI) / 180; return `${WHEEL.cx + q * Math.cos(rad)} ${WHEEL.cy + q * Math.sin(rad)}`; };
+    const big = a2 - a1 > 180 ? 1 : 0; // egyetlen szeletnél a nagy ív kell
+    return `M ${pt(r0, a1)} L ${pt(r, a1)} A ${r} ${r} 0 ${big} 1 ${pt(r, a2)} L ${pt(r0, a2)} A ${r0} ${r0} 0 ${big} 0 ${pt(r0, a1)} Z`;
+  }
+  const slice = (r0, r, a1, a2, full, attrs) => `<path d="${wedgePath(r0, r, a1, a2)}" data-w="${[r0, r, a1, a2, full].join("|")}" ${attrs}/>`;
+  const wheelHub = (which, inner) => `<g class="hub" data-act="spin" data-v="${which}" role="button" tabindex="0" aria-label="A kerék frissítése"><circle cx="${WHEEL.cx}" cy="${WHEEL.cy}" r="${WHEEL.innerR - 6}" fill="var(--ink)"/>${inner}</g>`;
+  // Középre kattintva: friss adatok, a középső kör kicsiből kinő és fordul egyet, a szeletek a helyükön nőnek
+  // ki nulláról. Csak kattintásra indul, a fül megnyitásakor soha.
+  function spinWheel(which, byKey) {
+    render();
+    const svg = document.querySelector(`.wheel[data-wheel="${which}"]`), hub = svg && svg.querySelector(".hub");
+    if (!hub) return;
+    if (byKey) hub.focus();
+    if (reduceMotion()) return;
+    const parts = [...svg.querySelectorAll("[data-w]")].map((el) => ({ el, d: el.getAttribute("d"), w: el.dataset.w.split("|").map(Number) }));
+    const { cx, cy, innerR } = WHEEL, DUR = 900, out = (p) => 1 - Math.pow(1 - p, 3), t0 = performance.now();
+    let done = false;
+    const finish = () => { done = true; hub.removeAttribute("transform"); parts.forEach((x) => x.el.setAttribute("d", x.d)); };
+    setTimeout(finish, DUR + 150); // ha a böngésző közben nem rajzol (pl. háttérben van), akkor is a végleges kerék maradjon
+    const frame = (now) => {
+      if (done || !svg.isConnected) return; // közben újrarajzolódott: az új kerék már a végleges
+      const p = Math.min(1, Math.max(0, (now - t0) / DUR)), e = out(p);
+      if (p === 1) return finish();
+      hub.setAttribute("transform", `translate(${cx} ${cy}) rotate(${360 * e}) scale(${0.25 + 0.75 * e}) translate(${-cx} ${-cy})`);
+      parts.forEach(({ el, w: [r0, r, a1, a2, full] }) => {
+        const cur = Math.min(r, innerR + (full - innerR) * e);
+        el.setAttribute("d", cur > r0 + 0.5 ? wedgePath(r0, cur, a1, a2) : "");
+      });
+      requestAnimationFrame(frame);
+    };
+    frame(t0);
+  }
   // Minél nagyobb a szelet, annál többet kapott a terület az elmúlt 7 napban. A szaggatott kör a
   // heti terv (100%); ami azon túllóg, az halvány „bónusz” sáv (legfeljebb 150%).
   function wheelSvg(D) {
     const list = wheelAreas();
-    const cx = 400, cy = 300, innerR = 58, targetR = 150, gap = 5, step = 360 / Math.max(1, list.length);
+    const { cx, cy, innerR } = WHEEL, targetR = 150, gap = 5, step = 360 / Math.max(1, list.length);
     const rFor = (ratio) => innerR + (targetR - innerR) * Math.min(ratio, 1.5);
     const maxR = rFor(1.5);
     const pt = (r, a) => { const rad = (a * Math.PI) / 180; return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }; };
-    const wedge = (r0, r, a1, a2) => {
-      const p1 = pt(r0, a1), p2 = pt(r, a1), p3 = pt(r, a2), p4 = pt(r0, a2), big = a2 - a1 > 180 ? 1 : 0; // egyetlen szeletnél a nagy ív kell
-      return `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y} A ${r} ${r} 0 ${big} 1 ${p3.x} ${p3.y} L ${p4.x} ${p4.y} A ${r0} ${r0} 0 ${big} 0 ${p1.x} ${p1.y} Z`;
-    };
-    let s = `<svg class="wheel" viewBox="0 0 800 600" role="img" aria-label="Élet-kerék: az elmúlt 7 nap a heti tervhez képest">`;
+    let s = `<svg class="wheel" data-wheel="life" viewBox="0 0 800 600" role="img" aria-label="Élet-kerék: az elmúlt 7 nap a heti tervhez képest">`;
     s += `<circle cx="${cx}" cy="${cy}" r="${rFor(0.5)}" fill="none" stroke="var(--border)"/>`;
     s += `<circle cx="${cx}" cy="${cy}" r="${maxR}" fill="none" stroke="var(--border)"/>`;
     list.forEach((d, i) => {
@@ -1172,9 +1219,9 @@
       const paused = !Number(D.goals[k]); // 0 heti cél: szünetel, nincs szelete
       const focus = D.focus === k; // a hét fókusza: erősebb keret és felirat
       s += `<g class="wedge${focus ? " focus" : ""}" data-act="go" data-v="log">
-        ${paused ? "" : `<path d="${wedge(innerR, targetR, a1, a2)}" fill="none" stroke="var(--c-${d.c})" stroke-opacity="${focus ? 1 : .35}"${focus ? ' stroke-width="3"' : ' stroke-dasharray="3 4"'}/>`}
-        ${n && !paused ? `<path d="${wedge(innerR, Math.min(r, targetR), a1, a2)}" fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})" stroke-width="1.8"/>` : ""}
-        ${r > targetR && !paused ? `<path class="bonus" d="${wedge(targetR, r, a1, a2)}" fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})"/>` : ""}
+        ${paused ? "" : `<path d="${wedgePath(innerR, targetR, a1, a2)}" fill="none" stroke="var(--c-${d.c})" stroke-opacity="${focus ? 1 : .35}"${focus ? ' stroke-width="3"' : ' stroke-dasharray="3 4"'}/>`}
+        ${n && !paused ? slice(innerR, Math.min(r, targetR), a1, a2, r, `fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})" stroke-width="1.8"`) : ""}
+        ${r > targetR && !paused ? slice(targetR, r, a1, a2, r, `class="bonus" fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})"`) : ""}
         <circle cx="${ip.x}" cy="${ip.y}" r="16" fill="var(--c-${d.c}-tint)"/>
         <svg x="${ip.x - 8}" y="${ip.y - 8}" width="16" height="16" viewBox="0 0 24 24" class="icon" style="color:var(--c-${d.c})">${ICONS[d.icon]}</svg>
         <text x="${lp.x}" y="${ly}" text-anchor="${anchor}" class="wl">${esc(d.label)}</text>
@@ -1182,53 +1229,48 @@
       </g>`;
     });
     s += `<circle cx="${cx}" cy="${cy}" r="${targetR}" fill="none" stroke="var(--ink)" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="6 5" pointer-events="none"/>
-      <circle cx="${cx}" cy="${cy}" r="${innerR - 6}" fill="var(--ink)"/>
-      <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="17" fill="var(--bg)" font-style="italic" class="font-display">7 nap</text>
-      <text x="${cx}" y="${cy + 15}" text-anchor="middle" font-size="10" fill="var(--faint)" class="font-data">${addDays(todayStr(), -6).slice(5).replace("-", ".")}–${todayStr().slice(5).replace("-", ".")}</text></svg>`;
+      ${wheelHub("life", `<text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="17" fill="var(--bg)" font-style="italic" class="font-display">7 nap</text>
+      <text x="${cx}" y="${cy + 15}" text-anchor="middle" font-size="10" fill="var(--faint)" class="font-data">${addDays(todayStr(), -6).slice(5).replace("-", ".")}–${todayStr().slice(5).replace("-", ".")}</text>`)}</svg>`;
     return s;
   }
 
   // Teendő-kerék (Jegyzet fül): a telefonos blokkok terhelése. Itt fordított a logika:
   // minél kisebb a szelet, annál jobb (a régi Híd képlete: nyitott tételek száma szerint 1–5,
   // +1, ha van nyitott tétel, de egy hete egyikhez sem nyúltál). Megjelenítve három fokozat (2026-12-22):
-  // rendben (1–2) / figyelj (3) / sok (4–5); a darabszám csak lenyitva látszik (countsHtml).
+  // rendben (1–2) / figyelj (3) / sok (4–5); mellette zárójelben a darabszám.
   function loadScore(s) {
     const n = s.open.length;
     const v = (n === 0 ? 1 : n <= 2 ? 2 : n <= 4 ? 3 : n <= 7 ? 4 : 5) + (n > 0 && s.editedThisWeek === 0 ? 1 : 0);
     return Math.min(5, v);
   }
-  const LOAD_LEVELS = [null, { l: "rendben", c: "green" }, { l: "figyelj", c: "gold" }, { l: "sok", c: "red" }];
+  const LOAD_LEVELS = [null, "rendben", "figyelj", "sok"];
   const loadLevel = (score) => (score <= 2 ? 1 : score === 3 ? 2 : 3);
-  const levelHtml = (score) => { const x = LOAD_LEVELS[loadLevel(score)]; return `<b class="lv" style="color:var(--c-${x.c}-text)">${x.l}</b>`; };
-  // A nyitott tételek száma áganként, alapból csukva. rows: [{ label, c, open, later, idle }]
-  const countsHtml = (rows) => `<details class="look-more counts no-print"${countsOpen ? " open" : ""}><summary>Nyitott tételek száma</summary><div class="r-kv">${rows.map((x) =>
-    `<span><i style="background:var(--c-${x.c})"></i>${esc(x.label)} <b class="font-data">${x.open}</b>${x.idle ? " · áll egy hete" : ""}${x.later ? `<span class="r-later"> · kilátásban: ${x.later}</span>` : ""}</span>`).join("")}</div></details>`;
-  const countRow = (b, sum) => ({ label: b.label, c: b.c, open: sum.open.length, later: sum.later.length, idle: sum.open.length > 0 && !sum.editedThisWeek });
+  const loadText = (sum) => ({ level: LOAD_LEVELS[loadLevel(loadScore(sum))], n: `(${sum.open.length} darab)` });
   function loadWheelSvg() {
     const blocks = blocksList();
-    const cx = 400, cy = 300, innerR = 58, maxR = 196, gap = 5, step = 360 / Math.max(1, blocks.length);
+    const { cx, cy, innerR } = WHEEL, maxR = 196, gap = 5, step = 360 / Math.max(1, blocks.length);
     const rFor = (level) => innerR + (maxR - innerR) * (level / 3);
     const pt = (r, a) => { const rad = (a * Math.PI) / 180; return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }; };
-    const wedge = (r, a1, a2) => {
-      const p1 = pt(innerR, a1), p2 = pt(r, a1), p3 = pt(r, a2), p4 = pt(innerR, a2), big = a2 - a1 > 180 ? 1 : 0; // egyetlen ágnál a nagy ív kell
-      return `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y} A ${r} ${r} 0 ${big} 1 ${p3.x} ${p3.y} L ${p4.x} ${p4.y} A ${innerR} ${innerR} 0 ${big} 0 ${p1.x} ${p1.y} Z`;
-    };
-    let s = `<svg class="wheel" viewBox="0 0 800 600" role="img" aria-label="Teendő-kerék: minél kisebb a szelet, annál kevesebb a nyitott feladat">`;
+    const mark = (b, x, y, size) => `<svg x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" viewBox="0 0 24 24" class="icon" style="color:var(--c-${b.c})">${ICONS[b.icon]}</svg>`;
+    let s = `<svg class="wheel" data-wheel="load" viewBox="0 0 800 600" role="img" aria-label="Teendő-kerék: minél kisebb a szelet, annál kevesebb a nyitott feladat">`;
     [1, 2, 3].forEach((l) => { s += `<circle cx="${cx}" cy="${cy}" r="${rFor(l)}" fill="none" stroke="var(--border)"/>`; });
     blocks.forEach((b, i) => {
-      const level = loadLevel(loadScore(todoSummary(b.k)));
-      const a = -90 + step / 2 + i * step, r = rFor(level), lp = pt(maxR + 30, a);
+      const sum = todoSummary(b.k), t = loadText(sum);
+      const a = -90 + step / 2 + i * step, r = rFor(loadLevel(loadScore(sum))), lp = pt(maxR + 30, a), ip = pt(innerR + 24, a);
       const cos = Math.cos((a * Math.PI) / 180);
       const anchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
       const ly = lp.y + (Math.abs(cos) < 0.2 ? (lp.y < cy ? -14 : 6) : -6);
-      s += `<g class="wedge" data-act="toBlock" data-v="${b.k}">
-        <path d="${wedge(r, a - step / 2 + gap / 2, a + step / 2 - gap / 2)}" fill="var(--c-${b.c}-tint)" stroke="var(--c-${b.c})" stroke-width="1.8"/>
-        <text x="${lp.x}" y="${ly}" text-anchor="${anchor}" class="wl">${esc(b.label)}</text>
-        <text x="${lp.x}" y="${ly + 21}" text-anchor="${anchor}" class="ws" style="fill:var(--c-${LOAD_LEVELS[level].c}-text)">${LOAD_LEVELS[level].l}</text>
+      // Az ikon a név mellett (a középre zárt névnél fölötte) és a szeletben is ott van: ez köti össze a kettőt.
+      const side = anchor === "start" ? 1 : anchor === "end" ? -1 : 0, tx = lp.x + side * 26;
+      s += `<g class="wedge" data-act="toBlock" data-v="${b.k}">${sum.open.length && !sum.editedThisWeek ? "<title>Egy hete egyikhez sem nyúltál.</title>" : ""}
+        ${slice(innerR, r, a - step / 2 + gap / 2, a + step / 2 - gap / 2, r, `fill="var(--c-${b.c}-tint)" stroke="var(--c-${b.c})" stroke-width="1.8"`)}
+        <circle cx="${ip.x}" cy="${ip.y}" r="16" fill="var(--c-${b.c}-tint)"/>
+        ${mark(b, ip.x, ip.y, 18)}${side ? mark(b, lp.x + side * 9, ly - 6, 20) : mark(b, lp.x, ly - 26, 20)}
+        <text x="${tx}" y="${ly}" text-anchor="${anchor}" class="wl" style="fill:var(--c-${b.c})">${esc(b.label)}</text>
+        <text x="${tx}" y="${ly + 21}" text-anchor="${anchor}" class="ws lt"><tspan${t.level === "sok" ? ' font-weight="700"' : ""}>${t.level}</tspan> ${t.n}</text>
       </g>`;
     });
-    s += `<circle cx="${cx}" cy="${cy}" r="${innerR - 6}" fill="var(--ink)"/>
-      <text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="17" fill="var(--bg)" font-style="italic" class="font-display">Teendők</text></svg>`;
+    s += `${wheelHub("load", `<text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="17" fill="var(--bg)" font-style="italic" class="font-display">Teendők</text>`)}</svg>`;
     return s;
   }
 
@@ -1572,7 +1614,7 @@
       ${incomeSources().length || inc.total ? sec(`Bevétel · ${fmtMonth(inc.month)}`, inc.total == null ? `<p class="small">Nincs adat erre a hónapra.</p>` : `<p><b class="font-data">${fmtHUF(inc.total)}</b>${hasThresholds() ? ` — ${incomeLevel(inc.total)}` : ""}${inc.open ? " (a hónap még tartott, amikor ez készült)" : ""}.</p>`) : ""}
       ${r.todos && v2 ? sec("Nyitott teendők a hét végén", (() => {
         const list = blocksAll().filter((b) => r.todos[b.k]);
-        return `<div class="r-kv">${list.map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} ${levelHtml(r.todos[b.k].score)}</span>`).join("")}</div>${countsHtml(list.map((b) => ({ label: b.label, c: b.c, ...r.todos[b.k] })))}`;
+        return `<div class="r-kv">${list.map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b>${LOAD_LEVELS[loadLevel(r.todos[b.k].score)]}</b> (${r.todos[b.k].open} darab)${r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`;
       })(), "gold") : ""}
       ${r.todos && !v2 ? sec("Nyitott teendők a hét végén", `<div class="r-kv">${blocksAll().filter((b) => r.todos[b.k] || !b.hidden).map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b class="font-data">${r.todos[b.k] ? r.todos[b.k].open : 0}</b>${r.todos[b.k] && r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`, "gold") : ""}
       ${v2 ? "" : sec("Figyelmet kér", r.alerts.length ? `<ul class="r-list r-alerts">${r.alerts.map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
@@ -1664,7 +1706,7 @@
       const weekly = D.watched.map(({ label: l, sum: s, c }) => `
         <div class="mini" style="background:var(--c-${c}-tint);border-color:color-mix(in srgb, var(--c-${c}) 30%, var(--border))">
           <div class="mini-l">${esc(l)}</div>
-          <div class="font-display mini-n">${LOAD_LEVELS[loadLevel(loadScore(s))].l}</div>
+          <div class="font-display mini-n">${loadText(s).level} <span class="mini-c">${loadText(s).n}</span></div>
           <div class="mini-s">${s.editedThisWeek} frissült e héten</div>
         </div>`).join("");
       const latest = latestReport();
@@ -1681,7 +1723,7 @@
         ${ifThen ? `<div class="week-focus"><p class="ifthen">${esc(ifThen)}</p></div>` : ""}
         <div>${eyebrow("Élet-kerék — hová ment az elmúlt 7 nap")}<div class="card wheel-card">${wheelSvg(D)}${openSignalsHtml(D)}
           <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; a halvány sáv rajta túl bónusz: több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>
-        ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>${countsHtml(D.watched.map((b) => countRow(b, b.sum)))}`, "gold") : ""}
+        ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>`, "gold") : ""}
         ${!incomeSources().length ? "" : !hasThresholds()
           ? card(`${eyebrow(`Havi bevétel · ${fmtMonth(state.incomeMonth)}`)}<div class="inc-total">Jelenlegi összeg: ${fmtHUF(D.totalIncome)}</div>
               <p class="small" style="margin:8px 0 0">Ha megadod a küszöbeidet a <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön, itt egy sáv mutatja, hol tartasz hozzájuk képest.</p>`)
@@ -1825,9 +1867,11 @@
       const flag = (list, x, f, l) => `<label class="chk"><input type="checkbox" data-act="setupFlag" data-list="${list}" data-id="${esc(x.id)}" data-v="${f}"${x[f] ? " checked" : ""}> ${l}</label>`;
       const add = (list, l) => vis(list).length < SETUP_MAX[list] ? `<button class="link" data-act="setupAdd" data-list="${list}" style="margin-top:8px">+ ${l}</button>` : `<p class="small" style="margin:8px 0 0">Legfeljebb ${SETUP_MAX[list]} lehet.</p>`;
 
+      const bIcon = Object.fromEntries(blocksAll().map((b) => [b.k, b.icon]));
       const blocks = vis("blocks").map((x, i, a) => `<div class="set-row">
           ${moveBtns("blocks", x, i, a.length)}${name("blocks", x, "az ág neve")}${color("blocks", x)}
-          ${flag("blocks", x, "watch", "Áttekintésben")}${hideBtn("blocks", x)}</div>`).join("");
+          ${flag("blocks", x, "watch", "Áttekintésben")}${hideBtn("blocks", x)}
+          <div class="set-flags"><label class="set-kind">Ikon <span style="color:var(--c-${x.color})">${icon(bIcon[x.id], "icon icon-sm")}</span><select class="field-input" data-setup="blocks|${esc(x.id)}|icon">${BLOCK_ICONS.map(([v, l]) => `<option value="${v}"${bIcon[x.id] === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div></div>`).join("");
       const areas = vis("areas").map((x, i, a) => `<div class="set-row set-area">
           ${moveBtns("areas", x, i, a.length)}${name("areas", x, "a terület neve")}${color("areas", x)}
           ${areaKind(x) !== "routine" ? `<span class="small">nincs heti cél</span>` : `<label class="set-target"><input type="number" min="0" max="7" class="field-input font-data" data-plan-target="${esc(x.id)}" value="${p.targets[x.id] ?? 0}" aria-label="Heti cél (nap)"><span>nap / hét</span></label>`}
@@ -1854,7 +1898,7 @@
 
       return `<div class="stack">
         ${state.setup ? "" : card(`<p class="desc" style="margin:0">Most a kezdőnevek látszanak. Amint itt bármit átírsz, a saját neveid lépnek a helyükre.</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"')}
-        ${card(eyebrow("Ágak a telefonon", "green") + `<p class="desc">A telefonos jegyzet blokkjai. Az „Áttekintésben” jelölésűek az Áttekintés fülön is látszanak, és a heti anyag szól, ha hetek óta nem nyúltál hozzájuk. A változás a telefonon a következő megnyitáskor jelenik meg.</p>
+        ${card(eyebrow("Ágak a telefonon", "green") + `<p class="desc">A telefonos jegyzet blokkjai. Az „Áttekintésben” jelölésűek az Áttekintés fülön is látszanak, és a heti anyag szól, ha hetek óta nem nyúltál hozzájuk. Az ikon a teendő-keréken segít, hogy melyik név melyik szelethez tartozik. A változás a telefonon a következő megnyitáskor jelenik meg.</p>
           <div class="stack tight">${blocks}</div>${add("blocks", "Új ág")}`, "green")}
         ${card(eyebrow("Területek — amikre időt fordítasz", "purple") + `<p class="desc">A napi kártyán ezeket jelölöd: a „rutin” és a „csak gyűjt” a „Rutinok”, a „nyitva tartott” a „Nyitott irányok” alatt van. A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). Fajták: „rutin” = van heti célja, és szelet a keréken; „nyitva tartott” = nincs célja, a kerék alatt csak az látszik, volt-e a héten, és ha hetek óta érintetlen, a heti kiértékelés rákérdez; „csak gyűjt” = nincs célja és jelzése, a heti anyagban „N nap”. „Társas”: a heti tervben megadhatod a társas napjaidat, a heti anyag külön számolja (egy lehet). „Feltöltődés”: ide számít a „feltöltő” napi állapot is (egy lehet); bekapcsoláskor a rutin nyitva tartottra vált, de visszaállítható.</p>
           <div class="stack tight">${areas}</div>${add("areas", "Új terület")}`, "purple")}
@@ -1935,8 +1979,7 @@
       }).join("");
       return `<div class="stack">
         <div>${eyebrow("Teendő-kerék — mennyi van nyitva")}<div class="card wheel-card">${loadWheelSvg()}
-          <p class="wheel-note">Itt fordított a logika: minél kisebb a szelet, annál jobb. Három fokozat van: rendben, figyelj, sok. A nyitott tételek mennyiségéből adódik, és egy fokkal rosszabb, ha egy hete egyikhez sem nyúltál.</p>
-          ${countsHtml(blocksList().map((b) => countRow(b, todoSummary(b.k))))}</div></div>
+          <p class="wheel-note">Itt fordított a logika: minél kisebb a szelet, annál jobb. Három fokozat van: rendben, figyelj, sok. A nyitott tételek mennyiségéből adódik, és egy fokkal rosszabb, ha egy hete egyikhez sem nyúltál.</p></div></div>
         <p class="desc">A telefonos lista tételei, visszafejtve. Itt csak olvashatók — szerkeszteni a telefonon lehet. Élőben frissül.</p>
         <label class="chk"><input type="checkbox" data-act="toggleDone" ${jegyzetDone ? "checked" : ""}> Kész tételek mutatása</label>
         ${bad ? `<p class="bad">${bad} tételt nem sikerült visszafejteni.</p>` : ""}
@@ -2284,9 +2327,9 @@
   }
 
   document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("plan-ed") && e.target.isConnected) { if (e.target.classList.contains("quarter")) quarterOpen = e.target.open; else planOpen = e.target.open; }
-    if (e.target.classList && e.target.classList.contains("look-more") && e.target.isConnected) { if (e.target.classList.contains("counts")) countsOpen = e.target.open; else lookMore = e.target.open; } }, true);
+    if (e.target.classList && e.target.classList.contains("look-more") && e.target.isConnected) lookMore = e.target.open; }, true);
   document.addEventListener("change", (e) => {
-    if (e.target.dataset && "reportWeek" in e.target.dataset) { reportWeek = e.target.value; lookMore = false; countsOpen = false; render(); }
+    if (e.target.dataset && "reportWeek" in e.target.dataset) { reportWeek = e.target.value; lookMore = false; render(); }
     if (state && e.target.dataset && e.target.dataset.areaKind) setAreaKind(e.target.dataset.areaKind, e.target.value);
   });
 
@@ -2296,7 +2339,8 @@
     const { act, v, id } = b.dataset;
     const byId = (arr) => arr.find((x) => x.id === id);
     switch (act) {
-      case "go": tab = v; lookMore = false; countsOpen = false; try { localStorage.setItem(TAB_KEY, v); } catch {} render(); window.scrollTo(0, 0); break;
+      case "go": tab = v; lookMore = false; try { localStorage.setItem(TAB_KEY, v); } catch {} render(); window.scrollTo(0, 0); break;
+      case "spin": spinWheel(v); break;
       case "toggleDone": jegyzetDone = b.checked; render(); break;
       case "add": addTo(b.dataset.list, $(`[data-add-input="${b.dataset.list}"]`).value); break;
       case "ci": setCheck(b.dataset.f, v); break;
@@ -2403,7 +2447,7 @@
     } else if (t.dataset.setup) {
       const [list, sid, f] = t.dataset.setup.split("|");
       const max = { desc: 120, why: 160, counts: 160, cue: 80 }[f] || 40;
-      editSetup((su) => { const x = su[list].find((y) => y.id === sid); if (x) x[f] = String(t.value).slice(0, max); }, f === "color" || f === "role" || f === "warnKind");
+      editSetup((su) => { const x = su[list].find((y) => y.id === sid); if (x) x[f] = String(t.value).slice(0, max); }, f === "color" || f === "icon" || f === "role" || f === "warnKind");
     } else if (t.dataset.auto) {
       const [aid, f] = t.dataset.auto.split("|");
       mutate((s) => {
@@ -2526,6 +2570,14 @@
   }
   document.addEventListener("pointerup", endDrag);
   document.addEventListener("pointercancel", endDrag);
+
+  // A kerék közepe billentyűvel is (Enter, szóköz).
+  document.addEventListener("keydown", (e) => {
+    const h = state && e.target.closest && e.target.closest(".hub");
+    if (!h || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    spinWheel(h.dataset.v, true);
+  });
 
   // Billentyű: a két kártya helyet cserél, egy rövid csúszó animációval.
   document.addEventListener("keydown", (e) => {
