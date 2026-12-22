@@ -65,6 +65,10 @@
     // setup null marad a bevezetésig, addig a NEUTRAL_SETUP nevei látszanak.
     setup: null,
     setupSeedAt: null,
+    // --- negyedéves felülvizsgálat (2026-12-22); a területek why (miért) és counts (mi számít érdemi időnek) mezője a setup.areas-ban ---
+    bigGoalWhy: "",
+    mediumGoalWhy: "",
+    quarters: {},           // { a negyedév első vasárnapja: { doneAt, decisions: { "area:id" | "relation:id": { choice, goal, … } } } }
   };
 
   // A heti terv = a heti váz (a Kiértékelőben írható át), minden hét ebből indul, és hetente
@@ -122,7 +126,7 @@
   const blocksAll = () => SETUP().blocks.map((b) => ({ k: b.id, label: b.label, c: b.color, watch: !!b.watch, hidden: !!b.hidden }));
   const blocksList = () => blocksAll().filter((b) => !b.hidden);
   const areasAll = () => SETUP().areas.map((a) => ({ k: a.id, label: a.label, c: a.color, icon: AREA_ICON[a.id] || "compass", target: Number(a.target) || 0,
-    collect: !!a.collect, social: !!a.social, recharge: !!a.recharge, hidden: !!a.hidden }));
+    why: a.why || "", counts: a.counts || "", collect: !!a.collect, social: !!a.social, recharge: !!a.recharge, hidden: !!a.hidden }));
   const areasList = () => areasAll().filter((a) => !a.hidden);
   const wheelAreas = () => areasList().filter((a) => !a.collect); // a kerék szeletei = a heti céllal mért területek
   const socialArea = () => areasList().find((a) => a.social) || null;
@@ -279,7 +283,7 @@
   let user = null, publicKey = null, keyfile = null, privateKey = null, remembered = false;
   let state = null, items = new Map(), phoneDays = new Map();
   let listKey = null, shopItems = new Map(), shopState = "unknown", shopCode = null, showCode = false, unsubShop = null;
-  let itemsLoaded = false, daysLoaded = false, logDay = null, reportWeek = null, planOpen = false, schedWeek = null;
+  let itemsLoaded = false, daysLoaded = false, logDay = null, reportWeek = null, planOpen = false, quarterOpen = false, schedWeek = null;
   let unsubItems = null, unsubState = null, unsubDays = null, idleTimer = null, saveTimer = null, lastSavedAt = 0, savePromise = null;
   let tab = "overview", jegyzetDone = false, lookMore = false; // lookMore: a „További jelzések” nyitva van-e
   const timing = {};
@@ -924,6 +928,121 @@
     return { energyPrev, alerts, ok };
   }
 
+  // ---------- negyedéves felülvizsgálat ----------
+  // A naptári negyedév első vasárnapján nyílik, az azzal záruló 13 teljes hétről szól, és addig
+  // elérhető, amíg el nem készül (vagy a következő el nem jön). A döntések csak a végén, egyszerre
+  // lépnek életbe; addig átkoppinthatók. Az új heti célok a következő hétfőtől élnek.
+  const FIRST_QUARTER = "2027-01-03", QUARTER_WEEKS = 13, QUARTER_MIN_DAYS = 28;
+  const QUARTER_TASK = { key: "negyedeves", text: "Negyedéves felülvizsgálat", hour: 8 };
+  function quarterSundays() {
+    const y = new Date().getFullYear();
+    return [y - 1, y, y + 1].flatMap((yy) => [0, 3, 6, 9].map((m) => ymd(new Date(yy, m, 1 + ((7 - new Date(yy, m, 1).getDay()) % 7)))))
+      // Akinek még nincs négy hét adata, annak nincs mit felülvizsgálni.
+      .filter((d) => d >= FIRST_QUARTER && daysBetween(state.trackingStart, d) + 1 >= QUARTER_MIN_DAYS);
+  }
+  const quarterDone = (sunday) => !!(state.quarters[sunday] && state.quarters[sunday].doneAt);
+  // Az esedékes, még el nem készült felülvizsgálat vasárnapja, vagy null.
+  function quarterDue() {
+    const last = quarterSundays().filter((d) => d <= todayStr()).pop();
+    return last && !quarterDone(last) ? last : null;
+  }
+  // A telefonos teendő: az esedékes (a telefon 3 napig pótolja), különben a következő.
+  function quarterTask() {
+    const today = todayStr(), due = quarterDue();
+    const date = due && daysBetween(due, today) <= 3 ? due : quarterSundays().find((d) => d > today);
+    const blocks = blocksList(), plan = state.autoItems.find((a) => String(a.text || "").trim().toLowerCase() === "heti tervezés");
+    const block = plan && blocks.some((b) => b.k === plan.block) ? plan.block : (blocks[0] || {}).k;
+    return date && block ? { ...QUARTER_TASK, block, date } : null;
+  }
+  const quarterRange = (sunday) => `${fmtShort(addDays(sunday, 1 - QUARTER_WEEKS * 7))} – ${fmtShort(sunday)}`;
+  const nextGoal = (id) => Number(planFor(addDays(weekKey(), 7)).targets[id]) || 0;
+  function quarterRows(sunday) {
+    const start = addDays(sunday, 1 - QUARTER_WEEKS * 7);
+    const weeks = Array.from({ length: QUARTER_WEEKS }, (_, i) => addDays(start, 7 * i)).filter((w) => addDays(w, 6) >= state.trackingStart)
+      .map((w) => { const days = weekDays(w); return { w, days, areas: statsFor(days).areas, goals: scaleTargets(planFor(w).targets, offIn(days).length) }; });
+    const sum = (f) => weeks.reduce((t, x) => t + (Number(f(x)) || 0), 0);
+    const first = {}; // „csak gyűjt” terület → az első nap, amikor jelölve volt
+    for (let d = state.trackingStart; d <= sunday; d = addDays(d, 1)) dayAreas(checkin(d)).forEach((k) => { if (!first[k]) first[k] = d; });
+    const areas = areasList().map((a) => ({ key: `area:${a.k}`, id: a.k, kind: a.collect ? "collect" : "area", label: a.label, c: a.c, why: a.why,
+      n: sum((x) => x.areas[a.k]), plan: a.collect ? 0 : sum((x) => x.goals[a.k]), goal: nextGoal(a.k), first: a.collect && first[a.k] > start ? first[a.k] : null }));
+    const { weekly, daily } = state.relationships;
+    const rels = relationsList().map((r) => ({ key: `relation:${r.id}`, id: r.id, kind: "relation", label: r.label, c: "purple", why: "",
+      n: sum((x) => (weekly[x.w] && weekly[x.w][r.id]) || x.days.some((d) => daily[d] && daily[d][r.id]) ? 1 : 0) }));
+    return { weeks: weeks.length, rows: [...areas, ...rels] };
+  }
+  const QUARTER_CHOICES = {
+    area: [["keep", "Megtartom"], ["change", "Módosítom"], ["drop", "Elengedem"]],
+    collect: [["regular", "Rendes terület lesz"], ["keep", "Tovább gyűjt"], ["drop", "Elengedem"]],
+    relation: [["keep", "Megtartom"], ["drop", "Elengedem"]],
+  };
+  const clampGoal = (v) => Math.max(1, Math.min(7, Math.round(Number(v) || 1)));
+  const quarterDecision = (sunday, key) => ((state.quarters[sunday] || {}).decisions || {})[key] || {};
+  function setDecision(sunday, key, patch, rerender = true) {
+    if (quarterDue() !== sunday) return render();
+    mutate((s) => {
+      const q = s.quarters[sunday] || (s.quarters[sunday] = { doneAt: null, decisions: {} });
+      q.decisions = { ...q.decisions, [key]: { ...q.decisions[key], ...patch } };
+    }, rerender);
+  }
+  function chooseQuarter(sunday, key, choice) {
+    const row = quarterRows(sunday).rows.find((x) => x.key === key), cur = quarterDecision(sunday, key);
+    if (!row) return render();
+    const needsGoal = choice === "change" || choice === "regular";
+    setDecision(sunday, key, { choice, goal: needsGoal ? cur.goal || clampGoal(row.goal) : null });
+  }
+  function finishQuarter(sunday) {
+    if (quarterDue() !== sunday) return render();
+    const list = quarterRows(sunday).rows.map((r) => ({ ...r, ...quarterDecision(sunday, r.key), goalBefore: r.goal }));
+    if (list.some((r) => !r.choice)) return flash("Van még sor döntés nélkül.");
+    const measured = list.filter((r) => (r.kind === "area" && r.choice !== "drop") || r.choice === "regular").length;
+    if (!measured) return flash("Legalább egy heti céllal mért terület kell.", 4000);
+    if (measured > SETUP_MAX.wheel) return flash(`Heti céllal legfeljebb ${SETUP_MAX.wheel} terület lehet.`, 4000);
+    const newGoals = list.filter((r) => r.choice === "change" || r.choice === "regular"), dropped = list.filter((r) => r.choice === "drop");
+    const what = [newGoals.length && `Jövő hétfőtől: ${newGoals.map((r) => `${r.label} heti ${r.goal} nap`).join(", ")}.`,
+      dropped.length && `Elengeded: ${dropped.map((r) => r.label).join(", ")} (az Ötletek közé kerül, a régi adat megmarad).`].filter(Boolean).join("\n");
+    if (!confirm(`Lezárod a negyedéves felülvizsgálatot?\n${what || "Minden marad, ahogy volt."}`)) return;
+    mutate((s) => {
+      const today = todayStr();
+      newGoals.forEach((r) => {
+        plansFrom(s, addDays(weekKey(), 7)).forEach((p) => { p.targets = { ...p.targets, [r.id]: r.goal }; });
+        if (r.choice === "regular") delete s.setup.areas.find((x) => x.id === r.id).collect;
+      });
+      dropped.forEach((r) => {
+        s.setup[r.kind === "relation" ? "relations" : "areas"].find((x) => x.id === r.id).hidden = true;
+        s.ideas.unshift({ id: newId(), text: `${r.label} (${r.kind === "relation" ? "kapcsolati irány" : "terület"}, negyedéves felülvizsgálat)`, date: today, status: "elengedve", history: [{ status: "elengedve", date: today }] });
+      });
+      s.quarters[sunday] = { doneAt: Date.now(), decisions: Object.fromEntries(list.map((r) => [r.key, { choice: r.choice, goal: r.goal ?? null, goalBefore: r.goalBefore ?? null, label: r.label, n: r.n, plan: r.plan ?? null }])) };
+    });
+    mirrorSched();
+    flash("Kész a negyedéves felülvizsgálat.", 4000);
+  }
+  function quarterHtml() {
+    const sunday = quarterDue();
+    if (!sunday) return "";
+    const title = `Negyedéves felülvizsgálat · ${quarterRange(sunday)}`;
+    if (IS_PHONE) return `<div class="card no-print">${eyebrow(title, "blue")}<p class="small" style="margin:0">Ezt a gépen, a Kiértékelő Heti fülén tudod elvégezni.</p></div>`;
+    const { weeks, rows } = quarterRows(sunday), left = rows.filter((r) => !quarterDecision(sunday, r.key).choice).length;
+    const goals = [["Nagy cél", state.bigGoal, state.bigGoalWhy], ["Köztes cél", state.mediumGoal, state.mediumGoalWhy]].filter(([, g, w]) => g || w)
+      .map(([l, g, w]) => `<div class="qr-goal"><div class="kicker">${l}</div>${g ? `<div>${esc(g)}</div>` : ""}${w ? `<div class="small">Miért: ${esc(w)}</div>` : ""}</div>`).join("");
+    const body = rows.map((r) => {
+      const d = quarterDecision(sunday, r.key), needsGoal = d.choice === "change" || d.choice === "regular";
+      const amount = r.kind === "relation" ? `${r.n} hétben volt lépés a ${weeks} hétből`
+        : r.kind === "collect" ? `${r.n} nap${r.first ? ` (${fmtShort(r.first)} óta)` : ""} · csak gyűjt`
+        : `${r.n} nap${r.plan ? `, a célok összege ${r.plan}` : ""} · ${r.goal ? `most heti ${r.goal}` : "most szünetel"}`;
+      const w = r.plan ? Math.min(100, (r.n / r.plan) * 100) : 0;
+      return `<div class="qr-row"><div class="between"><b>${esc(r.label || "(név nélkül)")}</b><span class="small font-data">${amount}</span></div>
+        ${r.plan ? `<div class="r-bar qr-bar"><i style="width:${w}%;background:var(--c-${r.c})"></i></div>` : ""}
+        ${r.why ? `<div class="small">Miért: ${esc(r.why)}</div>` : ""}
+        <div class="opts">${QUARTER_CHOICES[r.kind].map(([v, l]) => `<button class="opt${d.choice === v ? " on" : ""}" data-act="quarter" data-w="${sunday}" data-id="${esc(r.key)}" data-v="${v}" aria-pressed="${d.choice === v}">${l}</button>`).join("")}
+          ${needsGoal ? `<label class="set-target"><input type="number" min="1" max="7" class="field-input font-data" data-quarter-goal="${sunday}|${esc(r.key)}" value="${d.goal}" aria-label="Új heti cél (nap)"><span>nap / hét, jövő hétfőtől</span></label>` : ""}</div></div>`;
+    }).join("");
+    return `<details class="card no-print plan-ed quarter"${quarterOpen ? " open" : ""}><summary>${eyebrow(title, "blue")}<div class="plan-next small">${left ? `${left} sor vár döntésre` : "Minden sorról döntöttél, már csak le kell zárni"}</div></summary>
+      <p class="desc">Az elmúlt ${weeks} hét, soronként egy döntéssel. Nem kell egyszerre megcsinálni: a válaszaid megmaradnak, és semmi nem változik, amíg le nem zárod.</p>
+      ${goals}${body}
+      <div class="r-close between"><span class="small">Az elengedett dolgok az Ötletek közé kerülnek, és a Személyre szabás fülön visszaállíthatók.</span>
+        <button class="btn btn-dark" data-act="quarterDone" data-w="${sunday}"${left ? " disabled" : ""}>Felülvizsgálat lezárása</button></div></details>`;
+  }
+
   function derived() {
     const rel = state.relationships;
     const today = todayStr();
@@ -1164,6 +1283,9 @@
         const docs = [cur, addDays(cur, 7)].map((w) => [w, { week: w, rows: weekSchedule(w).map((r, i) => (state.offDays[addDays(w, i)] ? { ...r, off: true } : r)) }]);
         // auto: a telefon automatikus heti tételei (ott dow: 0 = vasárnap … 6 = szombat).
         const auto = state.autoItems.filter((a) => a.text && a.text.trim()).map((a) => ({ key: a.id, block: a.block, text: a.text.trim(), dow: a.dow % 7, hour: a.hour }));
+        // Egyszeri tétel: date van, dow nincs (a régi telefonverzió ezért kihagyja).
+        const quarter = quarterTask();
+        if (quarter) auto.push(quarter);
         docs.push(["vaz", { vaz: planFor(cur).days, note: state.planNote || "", auto }]);
         // config: a telefon ebből rajzolja a blokkokat és a napi kártya területeit (csak ami ott kell).
         docs.push(["config", {
@@ -1267,7 +1389,9 @@
   function lookItemHtml(r, it) {
     const answers = r.answers || {}, key = lookKey(it), opts = lookOptions(it), open = isOpenReport(r);
     const shown = open ? opts : opts.filter(([v]) => answers[key] === v);
-    return `<li>${icon("info", "icon icon-sm")}<div>${esc(lookText(it, answers))}${shown.length ? `<div class="opts look-ans">${shown.map(([v, l]) =>
+    const area = it.kind === "area" && areasAll().find((a) => a.k === it.id);
+    const why = area && area.why ? `<div class="small">Miért: ${esc(area.why)}</div>` : "";
+    return `<li>${icon("info", "icon icon-sm")}<div>${esc(lookText(it, answers))}${why}${shown.length ? `<div class="opts look-ans">${shown.map(([v, l]) =>
       `<button class="opt${answers[key] === v ? " on" : ""}" data-act="look" data-w="${r.week}" data-id="${esc(key)}" data-v="${v}" aria-pressed="${answers[key] === v}"${open ? "" : " disabled"}>${l}</button>`).join("")}</div>` : ""}</div></li>`;
   }
   function lookHtml(r) {
@@ -1286,15 +1410,16 @@
     // terület (nincs a célok között) a hét 7 napjához, tervvonal nélkül („N nap”). Régi anyagban
     // csak az a sor jelenik meg, amelyikhez akkor volt adat; a megszüntetett terület csak, ha volt rá idő.
     const tg = r.targets || {}, ra = r.areas || {};
+    const areaName = (a) => `<span class="r-al">${esc(a.label)}</span>`, counts = (a) => (v2 && a.counts ? `<span class="small r-counts">${esc(a.counts)}</span>` : "");
     const areaRow = (a) => {
       const k = a.k, n = ra[k] || 0;
       if (a.hidden && !n) return "";
       if (k in tg) {
         const t = tg[k] || 0, w = t ? (Math.min(n / t, 1.5) / 1.5) * 100 : n ? 100 : 0;
-        return `<div class="r-area"><span class="r-al">${esc(a.label)}</span><span class="r-bar"><i style="width:${w}%;background:var(--c-${a.c})"></i><b style="left:${100 / 1.5}%"></b></span><span class="font-data r-n">${n} / ${t}</span></div>`;
+        return `<div class="r-area">${areaName(a)}<span class="r-bar"><i style="width:${w}%;background:var(--c-${a.c})"></i><b style="left:${100 / 1.5}%"></b></span><span class="font-data r-n">${n} / ${t}</span>${counts(a)}</div>`;
       }
       if (!(k in ra)) return "";
-      return `<div class="r-area"><span class="r-al">${esc(a.label)}</span><span class="r-bar"><i style="width:${(n / 7) * 100}%;background:var(--c-${a.c})"></i></span><span class="font-data r-n">${n} nap</span></div>`;
+      return `<div class="r-area">${areaName(a)}<span class="r-bar"><i style="width:${(n / 7) * 100}%;background:var(--c-${a.c})"></i></span><span class="font-data r-n">${n} nap</span>${counts(a)}</div>`;
     };
     const areaRows = areasAll().map(areaRow).join("");
     const sa = socialArea();
@@ -1412,9 +1537,12 @@
         ? card(`<div class="between"><div class="celebrate">${icon("calendar")} ${isOpenReport(latest) ? "Nyitva a heti kiértékelés" : "Elkészült a heti kiértékelés"} (${weekRange(latest.week)})</div>
             <button class="btn btn-dark" data-act="go" data-v="weekly">Megnyitás</button></div>`, null, 'style="background:var(--c-green-tint);border-color:var(--c-green)"')
         : "";
+      const quarter = quarterDue();
+      const quarterCard = quarter ? card(`<div class="between"><div class="celebrate">${icon("compass")} Negyedéves felülvizsgálat (${quarterRange(quarter)})</div>
+            <button class="btn btn-dark" data-act="openQuarter">Megnyitás</button></div>`, null, 'style="background:var(--c-blue-tint);border-color:var(--c-blue)"') : "";
       const noData = !D.week7.filled;
       return `<div class="stack">
-        ${fresh}
+        ${fresh}${quarterCard}
         <div>${eyebrow("Élet-kerék — hová ment az elmúlt 7 nap")}<div class="card wheel-card">${wheelSvg(D)}
           <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; ami túllóg rajta, az több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>
         ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>`, "gold") : ""}
@@ -1438,10 +1566,11 @@
 
     identity(D) {
       const ta = (f, rows, ph) => `<textarea class="bare-textarea" rows="${rows}" data-field="${f}" placeholder="${esc(ph)}">${esc(state[f])}</textarea>`;
+      const whyField = (f) => `<div class="kicker" style="margin-top:12px">Miért fontos ez nekem? <span class="small">(nem kötelező)</span></div>${ta(f, 2, "A negyedéves felülvizsgálatnál látod újra.")}`;
       return `<div class="stack">
         ${card(eyebrow(icon("sparkle", "icon icon-sm") + " Döntés — nem cél, hanem állapot") + ta("identity", 3, "Az az ember vagyok, aki…"))}
-        ${card(eyebrow("Nagy cél") + ta("bigGoal", 5, "A nagy cél leírása…"))}
-        ${card(eyebrow("Köztes cél", "gold") + ta("mediumGoal", 4, "A köztes cél leírása…") + `
+        ${card(eyebrow("Nagy cél") + ta("bigGoal", 5, "A nagy cél leírása…") + whyField("bigGoalWhy"))}
+        ${card(eyebrow("Köztes cél", "gold") + ta("mediumGoal", 4, "A köztes cél leírása…") + whyField("mediumGoalWhy") + `
           <div class="card-foot">${!D.mgs.achieved
             ? `<button class="btn btn-gold" data-act="mgDone">${icon("check", "icon icon-sm")} Elértem a köztes célt</button>`
             : `<div class="between"><span class="small">Elérve: ${fmtDate(D.mgs.achievedDate)} (${D.mgDays} napja)</span><button class="link" data-act="mgUndo">Visszavonás</button></div>`}
@@ -1504,7 +1633,7 @@
             <button class="btn btn-dark" data-act="print">${icon("print", "icon icon-sm")} PDF mentése</button></div>
           ${reportHtml(r)}`
         : card(`${eyebrow("Heti kiértékelés")}<p class="desc">Az első heti kiértékelés ${fmtDate(next)} napján (vasárnap) nyílik meg, a napi kártyák alapján. Addig érdemes minden nap kitölteni a napi kártyát a telefonon vagy a Napi napló fülön.</p>`);
-      return `<div class="stack">${scheduleCardHtml()}${top}${planEditorHtml()}</div>`;
+      return `<div class="stack">${quarterHtml()}${scheduleCardHtml()}${top}${planEditorHtml()}</div>`;
     },
 
     paths() {
@@ -1564,7 +1693,10 @@
           ${moveBtns("areas", x, i, a.length)}${name("areas", x, "a terület neve")}${color("areas", x)}
           ${x.collect ? `<span class="small">nincs heti cél</span>` : `<label class="set-target"><input type="number" min="0" max="7" class="field-input font-data" data-plan-target="${esc(x.id)}" value="${p.targets[x.id] ?? 0}" aria-label="Heti cél (nap)"><span>nap / hét</span></label>`}
           ${hideBtn("areas", x)}
-          <div class="set-flags">${flag("areas", x, "collect", "csak gyűjt")}${flag("areas", x, "social", "társas")}${flag("areas", x, "recharge", "feltöltődés")}</div></div>`).join("");
+          <div class="set-flags">${flag("areas", x, "collect", "csak gyűjt")}${flag("areas", x, "social", "társas")}${flag("areas", x, "recharge", "feltöltődés")}</div>
+          <details class="set-more"><summary class="small">Részletek${x.why || x.counts ? " ✓" : ""}</summary>
+            ${[["why", "Miért fontos? (a negyedéves felülvizsgálatnál látod)", "pl. ettől van energiám a többihez"], ["counts", "Mi számít érdemi időnek? (a heti kiértékelésben, halványan)", "pl. legalább egy összefüggő óra"]].map(([f, l, ph]) =>
+              `<label class="lbl">${l}<input class="field-input" maxlength="160" data-setup="areas|${esc(x.id)}|${f}" value="${esc(x[f] || "")}" placeholder="${ph}"></label>`).join("")}</details></div>`).join("");
       const sources = vis("incomeSources").map((x) => `<div class="set-row set-simple">${name("incomeSources", x, "a forrás neve")}${hideBtn("incomeSources", x)}</div>`).join("");
       const rels = vis("relations").map((x) => `<div class="set-row set-rel">
           ${name("relations", x, "pl. Új barátok")}
@@ -1986,7 +2118,7 @@
     flash("Kész. Mindent átírhatsz a Személyre szabás fülön.", 4000);
   }
 
-  document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("plan-ed")) planOpen = e.target.open;
+  document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("plan-ed") && e.target.isConnected) { if (e.target.classList.contains("quarter")) quarterOpen = e.target.open; else planOpen = e.target.open; }
     if (e.target.classList && e.target.classList.contains("look-more") && e.target.isConnected) lookMore = e.target.open; }, true);
   document.addEventListener("change", (e) => {
     if (e.target.dataset && "reportWeek" in e.target.dataset) { reportWeek = e.target.value; lookMore = false; render(); }
@@ -2012,6 +2144,9 @@
         refreshClosed(weekKey(parseDay(v))); // lezárt hétnél utólag is, hogy a kiesés benne legyen
       }); mirrorSched(); break;
       case "look": answerLook(b.dataset.w, id, v); break;
+      case "openQuarter": quarterOpen = true; tab = "weekly"; try { localStorage.setItem(TAB_KEY, tab); } catch {} render(); window.scrollTo(0, 0); break;
+      case "quarter": chooseQuarter(b.dataset.w, id, v); break;
+      case "quarterDone": finishQuarter(b.dataset.w); break;
       case "closeWeek": closeWeek(b.dataset.w); break;
       case "wpReset": {
         const w = schedWeek || weekKey();
@@ -2085,9 +2220,12 @@
       editPlan((p) => { p.days = { ...p.days, [t.dataset.obDay]: String(t.value).slice(0, 80) }; }, false);
     } else if ("obAuto" in t.dataset) {
       mutate((s) => { const a = s.autoItems.find((x) => x.id === OB_AUTO); if (a) a.block = t.value; }, false);
+    } else if (t.dataset.quarterGoal) {
+      const [sunday, key] = t.dataset.quarterGoal.split("|");
+      setDecision(sunday, key, { goal: clampGoal(t.value) }, false);
     } else if (t.dataset.setup) {
       const [list, sid, f] = t.dataset.setup.split("|");
-      const max = f === "desc" ? 120 : 40;
+      const max = { desc: 120, why: 160, counts: 160 }[f] || 40;
       editSetup((su) => { const x = su[list].find((y) => y.id === sid); if (x) x[f] = String(t.value).slice(0, max); }, f === "color" || f === "role" || f === "warnKind");
     } else if (t.dataset.auto) {
       const [aid, f] = t.dataset.auto.split("|");
@@ -2312,6 +2450,7 @@
     state.plans = [{ from: weekKey(parseDay(state.trackingStart)), ...clone(PLAN_DEFAULT), targets: { munka: 2, tanulas: 1, sport: 2, zene: 2, pihenes: 1, tarsas: 2 } }];
     prepareState();
     window.__hidDemoState = () => state; // csak a helyi demóban, ellenőrzéshez
+    window.__hidDemoTask = quarterTask;
     state.plans[0].days = { 1: "Munka", 2: "Edzés + zene", 3: "Tanulás", 4: "Edzés + zene", 5: "Szabad", 6: "Munka / tanulás", 7: "Pihenés" };
     show("app");
     $("#today").textContent = fmtDate(todayStr());

@@ -92,12 +92,12 @@ const HetiTerv = (() => {
   // Visszatéréskor (és napváltáskor) a „Ma” sor frissül, a heti tábla pedig újra zárva indul.
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { weekOpen = false; watch(); render(); } });
 
-  // Az automatikus heti tételek (app.js): csak az ép bejegyzések.
+  // Az automatikus tételek (app.js): csak az ép bejegyzések. Hetente ismétlődő: dow; egyszeri: date.
   function auto() {
     const v = read().vaz;
     if (!key || !v || !Array.isArray(v.auto)) return [];
     return v.auto.filter((a) => a && typeof a.key === "string" && a.key && typeof a.text === "string" && a.text.trim()
-      && Number.isInteger(a.dow) && a.dow >= 0 && a.dow <= 6 && Number.isInteger(a.hour) && a.hour >= 0 && a.hour <= 23);
+      && (a.date ? /^\d{4}-\d{2}-\d{2}$/.test(a.date) : Number.isInteger(a.dow) && a.dow >= 0 && a.dow <= 6) && Number.isInteger(a.hour) && a.hour >= 0 && a.hour <= 23);
   }
 
   // A fiók nevei (az utoljára kapott, ép bejegyzések), vagy null, ha még nem jött meg.

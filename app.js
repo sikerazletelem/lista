@@ -281,8 +281,14 @@ function autoItems() {
   const now = new Date();
   const AUTO = typeof HetiTerv !== "undefined" ? HetiTerv.auto().filter((a) => readSections().some((s) => s.k === a.block)) : [];
   AUTO.forEach((a) => {
-    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - a.dow + 7) % 7), a.hour);
-    if (at > now) at.setDate(at.getDate() - 7); // a legutóbbi, már elmúlt időpont
+    let at;
+    if (a.date) { // egyszeri tétel (pl. negyedéves felülvizsgálat): csak a megadott napon
+      at = new Date(a.date + "T00:00:00"); at.setHours(a.hour);
+      if (at > now) return;
+    } else {
+      at = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - a.dow + 7) % 7), a.hour);
+      if (at > now) at.setDate(at.getDate() - 7); // a legutóbbi, már elmúlt időpont
+    }
     const occ = ymdLocal(at), id = `auto-${a.key}-${occ}`;
     if (seen[a.key] >= occ) return;
     seen[a.key] = occ;
