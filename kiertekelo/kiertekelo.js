@@ -1245,7 +1245,7 @@
   }
   const LOAD_LEVELS = [null, "rendben", "figyelj", "sok"];
   const loadLevel = (score) => (score <= 2 ? 1 : score === 3 ? 2 : 3);
-  const loadText = (sum) => ({ level: LOAD_LEVELS[loadLevel(loadScore(sum))], n: `(${sum.open.length} darab)` });
+  const loadText = (sum) => ({ level: LOAD_LEVELS[loadLevel(loadScore(sum))], n: `(${sum.open.length} db)` });
   function loadWheelSvg() {
     const blocks = blocksList();
     const { cx, cy, innerR } = WHEEL, maxR = 196, gap = 5, step = 360 / Math.max(1, blocks.length);
@@ -1614,7 +1614,7 @@
       ${incomeSources().length || inc.total ? sec(`Bevétel · ${fmtMonth(inc.month)}`, inc.total == null ? `<p class="small">Nincs adat erre a hónapra.</p>` : `<p><b class="font-data">${fmtHUF(inc.total)}</b>${hasThresholds() ? ` — ${incomeLevel(inc.total)}` : ""}${inc.open ? " (a hónap még tartott, amikor ez készült)" : ""}.</p>`) : ""}
       ${r.todos && v2 ? sec("Nyitott teendők a hét végén", (() => {
         const list = blocksAll().filter((b) => r.todos[b.k]);
-        return `<div class="r-kv">${list.map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b>${LOAD_LEVELS[loadLevel(r.todos[b.k].score)]}</b> (${r.todos[b.k].open} darab)${r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`;
+        return `<div class="r-kv">${list.map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b>${LOAD_LEVELS[loadLevel(r.todos[b.k].score)]}</b> (${r.todos[b.k].open} db)${r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`;
       })(), "gold") : ""}
       ${r.todos && !v2 ? sec("Nyitott teendők a hét végén", `<div class="r-kv">${blocksAll().filter((b) => r.todos[b.k] || !b.hidden).map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b class="font-data">${r.todos[b.k] ? r.todos[b.k].open : 0}</b>${r.todos[b.k] && r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`, "gold") : ""}
       ${v2 ? "" : sec("Figyelmet kér", r.alerts.length ? `<ul class="r-list r-alerts">${r.alerts.map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
