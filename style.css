@@ -106,6 +106,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 
 /* heti terv: a mai sor legfelül, az egész hét koppintásra (hetiterv.js) */
 .ma { margin: 0 0 16px; padding: 12px 14px; border-radius: 14px; background: var(--wl-tint); border: 1px solid color-mix(in srgb, var(--wl) 35%, var(--border)); }
+.ma-ha { font-size: 14px; line-height: 1.45; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--wl) 25%, var(--border)); overflow-wrap: anywhere; }
 .ma-l { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--wl); }
 .ma-b { font-size: 17px; font-weight: 600; margin-top: 4px; }
 .ma-k { font-size: 14px; color: var(--muted); margin-top: 4px; }

@@ -25,7 +25,8 @@
 // v22: „este” → „nap”. v23: a párosítás külön dobozban, előbb a bejelentkezés; QR-kódból magától párosít.
 // v29: négy napi állapot; a heti kiértékelés jelzése vasárnap reggeltől látszik.
 // v30: egyszeri, dátumhoz kötött automatikus tétel (negyedéves felülvizsgálat).
-const CACHE = "hid-lista-v31";
+// v31: „Rutinok” és „Nyitott irányok” a napi kártyán. v32: a hét ha–akkor terve a mai sor fölött.
+const CACHE = "hid-lista-v32";
 const FILES = ["./", "index.html", "style.css", "kerdes.js", "store.js", "hid-crypto.js", "sync.js", "napi.js", "hetiterv.js", "vasarlas.js", "firebase-config.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

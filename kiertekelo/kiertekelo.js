@@ -68,6 +68,9 @@
     // --- negyedéves felülvizsgálat (2026-12-22); a területek why (miért) és counts (mi számít érdemi időnek) mezője a setup.areas-ban ---
     bigGoalWhy: "",
     mediumGoalWhy: "",
+    // --- heti zárólépés (2026-12-22): { hétfő: { focus, ifText, thenText, skip, feedback } }. A kulcs annak a hétnek a
+    // hétfője, AMELYIKRE SZÓL (a kiértékelt hét utáni hét). Külön a weekPlans-től: a visszaállítás nem törli.
+    closings: {},
     quarters: {},           // { a negyedév első vasárnapja: { doneAt, decisions: { "area:id" | "relation:id": { choice, goal, … } } } }
   };
 
@@ -894,9 +897,51 @@
       if (next) r.answers[key] = next; else delete r.answers[key];
     });
   }
+  // ---------- heti zárólépés: a következő hét fókusza és egy ha–akkor ----------
+  // A kiértékelés végén tölthető ki (amíg az nyitva van), és azonnal mentődik. Mindig a kiértékelt hét utáni
+  // hétre szól; a visszajelzést (feedback) annak a hétnek a kiértékelése kérdezi meg.
+  const FEEDBACK = [["worked", "bevált"], ["partly", "részben"], ["nocue", "nem jött elő a helyzet"], ["failed", "nem működött"]];
+  const WARN_IF = { overload: "egyszerre túl sok minden jön össze", avoid: "azon kapom magam, hogy kerülök valamit" };
+  const TOOK_IF = { tarsas: "közbejön egy társas program", faradtsag: "fáradtan érek haza", tuloras: "túlóra után érek haza", egyeb: "közbejön valami" };
+  const closingFor = (monday) => state.closings[monday] || {};
+  // A „Ha …” javaslata: a figyelmeztető állapot (a válasz, vagy ha egyértelmű, a fajtája), különben a hét
+  // leggyakoribb „Mi vitte el?” oka (egyenlőnél a TOOK sorrendje, az „egyéb” az utolsó).
+  function suggestIf(r) {
+    const warn = r.look.find((x) => x.kind === "warn"), branch = warn && (warn.branch || r.answers.warn);
+    if (WARN_IF[branch]) return WARN_IF[branch];
+    let best = "", max = 0;
+    for (const k of Object.keys(TOOK)) {
+      const n = r.took.filter((x) => x.reasons.includes(k)).length;
+      if (n > max) { max = n; best = k; }
+    }
+    return TOOK_IF[best] || "";
+  }
+  // A kész mondat, vagy üres, ha ki van hagyva, vagy valamelyik fele hiányzik. A beírt „ha” és „akkor” nem duplázódik.
+  function ifThenText(c) {
+    if (c.skip) return "";
+    const tidy = (x, lead) => String(x || "").replace(/\s+/g, " ").trim().replace(lead, "").replace(/[\s,.…]+$/, "");
+    const a = tidy(c.ifText, /^[…. ]*ha\s+/i), b = tidy(c.thenText, /^[…., ]*akkor\s+/i);
+    return a && b ? `Ha ${a}, akkor ${b}${/[!?]$/.test(b) ? "" : "."}` : "";
+  }
+  const focusArea = (monday) => { const id = closingFor(monday).focus; return (id && areasList().find((a) => a.k === id && a.kind !== "collect")) || null; };
+  function setClosing(week, patch, rerender = true) {
+    const r = state.reports[week];
+    if (!isOpenReport(r)) return render(); // közben lezárult
+    mutate((s) => {
+      const next = addDays(week, 7), c = { ...(s.closings[next] || {}), ...patch };
+      // Az „akkor” a látott „Ha …” javaslathoz íródik: onnantól a javaslat nem változhat meg alatta.
+      if (patch.thenText && c.ifText == null) c.ifText = suggestIf(r);
+      s.closings[next] = c;
+    }, rerender);
+    mirrorSched();
+  }
+  function setFeedback(week, v) {
+    if (!isOpenReport(state.reports[week]) || !ifThenText(closingFor(week))) return render();
+    mutate((s) => { const c = s.closings[week]; c.feedback = c.feedback === v ? null : v; });
+  }
   function closeWeek(week) {
     if (!isOpenReport(state.reports[week])) return render();
-    if (!confirm("Lezárod a hetet? Utána a válaszok már nem módosíthatók. A vasárnapi napi kártya később is bekerül a számokba.")) return;
+    if (!confirm("Lezárod a hetet? Utána a válaszok és a következő hét fókusza meg ha–akkor terve már nem módosítható. A vasárnapi napi kártya később is bekerül a számokba.")) return;
     if (!isOpenReport(state.reports[week])) return render(); // közben elmúlhatott éjfél
     mutate((s) => { s.reports[week] = { ...buildReport(week, s.reports[week].answers), final: true, closedAt: Date.now(), closedBy: "user" }; });
   }
@@ -1074,7 +1119,7 @@
     const mgDays = mgs.achieved ? daysSince(mgs.achievedDate) : null;
     const goals = planFor(today).targets;
     return { relWeek, watched, mgs, mgDays,
-      week7, off7, goals, targets: scaleTargets(goals, off7),
+      week7, off7, goals, targets: scaleTargets(goals, off7), focus: (focusArea(weekKey()) || {}).k || null,
       restToday: checkin(today).rest,
       totalIncome: incomeSum(state.income) };
   }
@@ -1088,7 +1133,7 @@
   function openSignalsHtml(D) {
     const list = openAreas();
     return list.length ? `<div class="open-sig"><span class="small">Nyitva tartva:</span>${list.map((a) => { const n = D.week7.areas[a.k] || 0;
-      return `<span class="${n ? "on" : ""}" style="--c:var(--c-${a.c})"><i></i>${esc(a.label || "(név nélkül)")}: ${n ? "volt a héten" : "nem volt"}</span>`; }).join("")}</div>` : "";
+      return `<span class="${[n && "on", D.focus === a.k && "focus"].filter(Boolean).join(" ")}" style="--c:var(--c-${a.c})"><i></i>${esc(a.label || "(név nélkül)")}: ${n ? "volt a héten" : "nem volt"}${D.focus === a.k ? " · fókusz" : ""}</span>`; }).join("")}</div>` : "";
   }
   // Minél nagyobb a szelet, annál többet kapott a terület az elmúlt 7 napban. A szaggatott kör a
   // heti terv (100%); ami azon túllóg, az több a tervezettnél (másik árnyalat, legfeljebb 150%).
@@ -1114,14 +1159,15 @@
       const anchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
       const ly = lp.y + (Math.abs(cos) < 0.2 ? (lp.y < cy ? -14 : 6) : -6);
       const paused = !Number(D.goals[k]); // 0 heti cél: szünetel, nincs szelete
-      s += `<g class="wedge" data-act="go" data-v="log">
-        ${paused ? "" : `<path d="${wedge(innerR, targetR, a1, a2)}" fill="none" stroke="var(--c-${d.c})" stroke-opacity=".35" stroke-dasharray="3 4"/>`}
+      const focus = D.focus === k; // a hét fókusza: erősebb keret és felirat
+      s += `<g class="wedge${focus ? " focus" : ""}" data-act="go" data-v="log">
+        ${paused ? "" : `<path d="${wedge(innerR, targetR, a1, a2)}" fill="none" stroke="var(--c-${d.c})" stroke-opacity="${focus ? 1 : .35}"${focus ? ' stroke-width="3"' : ' stroke-dasharray="3 4"'}/>`}
         ${n && !paused ? `<path d="${wedge(innerR, Math.min(r, targetR), a1, a2)}" fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})" stroke-width="1.8"/>` : ""}
         ${r > targetR && !paused ? `<path d="${wedge(targetR, r, a1, a2)}" fill="var(--c-${d.c})" fill-opacity=".45" stroke="var(--c-${d.c})" stroke-width="1.8"/>` : ""}
         <circle cx="${ip.x}" cy="${ip.y}" r="16" fill="var(--c-${d.c}-tint)"/>
         <svg x="${ip.x - 8}" y="${ip.y - 8}" width="16" height="16" viewBox="0 0 24 24" class="icon" style="color:var(--c-${d.c})">${ICONS[d.icon]}</svg>
         <text x="${lp.x}" y="${ly}" text-anchor="${anchor}" class="wl">${esc(d.label)}</text>
-        <text x="${lp.x}" y="${ly + 21}" text-anchor="${anchor}" class="ws font-data" style="fill:var(--c-${d.c})">${paused ? "szünetel" : `${n} / ${t}`}</text>
+        <text x="${lp.x}" y="${ly + 21}" text-anchor="${anchor}" class="ws font-data" style="fill:var(--c-${d.c})">${paused ? "szünetel" : `${n} / ${t}`}${focus ? " · fókusz" : ""}</text>
       </g>`;
     });
     s += `<circle cx="${cx}" cy="${cy}" r="${targetR}" fill="none" stroke="var(--ink)" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="6 5" pointer-events="none"/>
@@ -1297,6 +1343,9 @@
   // és sched/config (a fiók nevei: blokkok, területek).
   // Csak a laptop írja; a telefon olvassa.
   let schedTimer = null;
+  // Egy hét a telefonnak. A kiesett napok is átmennek (off), a telefon csak megjeleníti őket; ifthen = a hét
+  // ha–akkor terve, kész mondatként (a fókusz nem megy át).
+  const schedDoc = (w) => ({ week: w, rows: weekSchedule(w).map((r, i) => (state.offDays[addDays(w, i)] ? { ...r, off: true } : r)), ifthen: ifThenText(closingFor(w)) });
   function mirrorSched() {
     if (DEMO) return;
     clearTimeout(schedTimer);
@@ -1304,8 +1353,7 @@
       if (!state || !listKey || !user) return;
       try {
         const cur = weekKey(), now = Date.now(), ref = userRef().collection("sched");
-        // A kiesett napok is átmennek (off), a telefon csak megjeleníti őket.
-        const docs = [cur, addDays(cur, 7)].map((w) => [w, { week: w, rows: weekSchedule(w).map((r, i) => (state.offDays[addDays(w, i)] ? { ...r, off: true } : r)) }]);
+        const docs = [cur, addDays(cur, 7)].map((w) => [w, schedDoc(w)]);
         // auto: a telefon automatikus heti tételei (ott dow: 0 = vasárnap … 6 = szombat).
         const auto = state.autoItems.filter((a) => a.text && a.text.trim()).map((a) => ({ key: a.id, block: a.block, text: a.text.trim(), dow: a.dow % 7, hour: a.hour }));
         // Egyszeri tétel: date van, dow nincs (a régi telefonverzió ezért kihagyja).
@@ -1428,6 +1476,40 @@
       ? `<details class="look-more no-print"${lookMore ? " open" : ""}><summary>További jelzések: ${more.length}</summary>${list(more)}</details>` : "");
   }
 
+  // A kiértékelt hét ha–akkor terve és a visszajelzés róla (egy koppintás, kihagyható; lezárva csak a választott látszik).
+  function feedbackHtml(r) {
+    const c = closingFor(r.week), text = ifThenText(c), open = isOpenReport(r);
+    if (!text) return "";
+    const shown = open ? FEEDBACK : FEEDBACK.filter(([v]) => c.feedback === v);
+    return `<p class="ifthen">${esc(text)}</p>${shown.length ? `<div class="opts look-ans">${shown.map(([v, l]) =>
+      `<button class="opt${c.feedback === v ? " on" : ""}" data-act="closeFb" data-w="${r.week}" data-v="${v}" aria-pressed="${c.feedback === v}"${open ? "" : " disabled"}>${l}</button>`).join("")}</div>` : ""}`;
+  }
+  const ifThenPreview = (c) => { const t = ifThenText(c); return t ? `Így jelenik meg: <b>${esc(t)}</b>` : "Akkor jelenik meg, ha mindkét mező ki van töltve."; };
+  const closePrint = (monday) => weekFocusHtml(monday) || `<p class="small">Nincs kitöltve.</p>`;
+  // A zárólépés: nyitott hétnél űrlap, lezártnál az, ami a következő hétre készült (ha készült).
+  function closingHtml(r) {
+    const next = addDays(r.week, 7), c = closingFor(next);
+    if (!isOpenReport(r)) return weekFocusHtml(next);
+    const goals = planFor(next).targets;
+    const areas = [...wheelAreas().filter((a) => Number(goals[a.k]) || a.k === c.focus), ...openAreas()];
+    const cues = wheelAreas().filter((a) => a.cue.trim()).sort((a, b) => (b.k === c.focus) - (a.k === c.focus)).slice(0, 3);
+    const field = (f, label, v, ph) => `<label class="lbl">${label}<textarea class="field-input" rows="2" maxlength="160" data-closing="${r.week}|${f}" placeholder="${esc(ph)}">${esc(v)}</textarea></label>`;
+    // A PDF-be az űrlap helyett csak a kész fókusz és mondat kerül (closePrint; gépelés közben is frissül).
+    return `<div class="print-only" id="closePrint">${closePrint(next)}</div><div class="no-print"><div class="q-l">Mi legyen a hét fókusza? <span class="small">(egy terület, kihagyható)</span></div>
+      <div class="opts">${areas.map((a) => `<button class="opt${c.focus === a.k ? " on" : ""}" style="--c:var(--c-${a.c})" data-act="closeFocus" data-w="${r.week}" data-v="${a.k}" aria-pressed="${c.focus === a.k}">${esc(a.label || "(név nélkül)")}</button>`).join("")}</div>
+      <div class="q-l close-h">Ha–akkor terv <span class="small">(kihagyható)</span></div>
+      ${c.skip ? `<p class="small">Erre a hétre nem kell. <button class="link" data-act="closeSkip" data-w="${r.week}">Mégis írok egyet</button></p>` : `
+      <div class="two">${field("ifText", "Ha …", c.ifText ?? suggestIf(r), "egy helyzet, ami biztosan előjön")}${field("thenText", "… akkor …", c.thenText || "", "egy kicsi, konkrét lépés, amit akkor is meg tudsz csinálni")}</div>
+      ${cues.length ? `<div class="opts close-cues"><span class="small">Horgony a „Ha” mezőbe:</span>${cues.map((a) => `<button class="opt" data-act="closeCue" data-w="${r.week}" data-v="${a.k}">${esc(a.cue.trim())}</button>`).join("")}</div>` : ""}
+      <p class="small" id="ifThenNow">${ifThenPreview({ ...c, ifText: c.ifText ?? suggestIf(r) })}</p>
+      <button class="link" data-act="closeSkip" data-w="${r.week}">Ezen a héten nem kell</button>`}</div>`;
+  }
+  // Egy hét fókusza és ha–akkor terve, két külön sorban (a heti terv fölött és a lezárt kiértékelés végén).
+  function weekFocusHtml(monday) {
+    const f = focusArea(monday), t = ifThenText(closingFor(monday));
+    return f || t ? `<div class="week-focus">${f ? `<p><b>Fókusz:</b> <span class="focus-tag" style="--c:var(--c-${f.c})"><i></i>${esc(f.label || "(név nélkül)")}</span></p>` : ""}${t ? `<p class="ifthen">${esc(t)}</p>` : ""}</div>` : "";
+  }
+
   function reportHtml(r) {
     const v2 = r.v === 2, open = isOpenReport(r);
     const status = !v2 ? "Végleges" : open ? "Hétfő éjfélig nyitva" : r.closedBy === "user" ? `Lezárva: ${fmtStamp(r.closedAt)}` : "Magától lezárult";
@@ -1455,9 +1537,11 @@
     const dayLetters = ["H", "K", "Sze", "Cs", "P", "Szo", "V"];
     const ebars = r.energy.map((e, i) => `<div class="r-eday"><span class="ebar big"><i style="height:${(e || 0) * 20}%"></i></span><span class="small font-data">${e ?? "–"}</span><span class="small">${dayLetters[i]}</span></div>`).join("");
     const inc = r.income;
+    const feedback = v2 ? feedbackHtml(r) : "", closing = v2 ? closingHtml(r) : "";
     return `<article class="card report" id="report">
       <header class="r-head"><div class="kicker">Heti kiértékelés</div><h2 class="font-display">${weekRange(r.week)}</h2>
         <div class="small">${status} · kitöltött napok: ${r.filled} / 7 · készült: ${fmtStamp(r.generatedAt)}</div></header>
+      ${feedback ? sec("A hét ha–akkor terve", feedback, "gold") : ""}
       ${r.story && r.story.length ? sec("A hét története", `<ul class="r-list r-story">${r.story.map((x) => `<li><b>${WEEKDAYS[isoDow(x.day)]}</b> · ${esc(x.text)}</li>`).join("")}</ul>`, "blue") : ""}
       ${r.schedule ? sec("A hét terve", scheduleTableHtml(r.week, r.schedule, false, r.offDays || []), "purple") : ""}
       ${sec("Hová ment a hét (nap / terv)", `<div class="r-areas">${areaRows}</div>${r.offDays && r.offDays.length ? `<p class="r-off">${icon("pause", "icon icon-sm")} ${r.offDays.length} nap kiesés (${r.offDays.map((d) => WEEKDAYS[isoDow(d)].toLowerCase()).join(", ")}) — a terv ehhez arányosan kisebb.</p>` : ""}<p class="small">A függőleges vonal a heti terv; ami túlmegy rajta, az több a tervezettnél.</p>`)}
@@ -1473,6 +1557,7 @@
       ${v2 ? "" : sec("Figyelmet kér", r.alerts.length ? `<ul class="r-list r-alerts">${r.alerts.map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
       ${r.ok.length ? sec("Rendben", `<ul class="r-list r-alerts r-ok">${r.ok.map((a) => `<li><span class="ok-box">${icon("check", "icon")}</span> ${esc(a)}</li>`).join("")}</ul>`) : ""}
       ${v2 ? sec("Erre érdemes ránézni", lookHtml(r), "gold") : ""}
+      ${closing ? sec(`A következő hétre · ${weekRange(addDays(r.week, 7))}`, closing, "purple") : ""}
       ${open ? `<div class="r-close between no-print"><span class="small">Hétfő éjfélkor magától is lezárul.</span><button class="btn btn-dark" data-act="closeWeek" data-w="${r.week}">Lezárom a hetet</button></div>` : ""}
     </article>`;
   }
@@ -1505,6 +1590,7 @@
           <span class="font-data">${label ? `<b>${label}</b> · ` : ""}${weekRange(w)}</span>
           <button class="icon-btn" data-act="wpWeek" data-v="7" aria-label="Következő hét">›</button></div></div>
       ${cues.length ? `<p class="small cues">${cues.map((a) => `<span><b>${esc(a.label)}:</b> ${esc(a.cue.trim())}</span>`).join(" · ")}</p>` : ""}
+      ${weekFocusHtml(w)}
       ${scheduleTableHtml(w, weekSchedule(w), !IS_PHONE, offIn(weekDays(w)))}
       <div class="between" style="margin-top:10px"><span class="small">${esc(state.planNote || "")}</span>
         ${!IS_PHONE && edited ? `<button class="link" data-act="wpReset">Visszaállítás az alapvázra</button>` : ""}</div>
@@ -1568,9 +1654,10 @@
       const quarter = quarterDue();
       const quarterCard = quarter ? card(`<div class="between"><div class="celebrate">${icon("compass")} Negyedéves felülvizsgálat (${quarterRange(quarter)})</div>
             <button class="btn btn-dark" data-act="openQuarter">Megnyitás</button></div>`, null, 'style="background:var(--c-blue-tint);border-color:var(--c-blue)"') : "";
-      const noData = !D.week7.filled;
+      const noData = !D.week7.filled, ifThen = ifThenText(closingFor(weekKey()));
       return `<div class="stack">
         ${fresh}${quarterCard}
+        ${ifThen ? `<div class="week-focus"><p class="ifthen">${esc(ifThen)}</p></div>` : ""}
         <div>${eyebrow("Élet-kerék — hová ment az elmúlt 7 nap")}<div class="card wheel-card">${wheelSvg(D)}${openSignalsHtml(D)}
           <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; ami túllóg rajta, az több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>
         ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>`, "gold") : ""}
@@ -1836,7 +1923,7 @@
   function render() {
     if (!state) return;
     const active = document.activeElement;
-    const focusKey = active && (active.dataset.field || active.dataset.addInput || active.dataset.wish || active.dataset.money || active.dataset.wp || active.dataset.auto || active.dataset.setup || active.dataset.planTarget || active.dataset.ob || active.dataset.obDay);
+    const focusKey = active && (active.dataset.field || active.dataset.addInput || active.dataset.wish || active.dataset.money || active.dataset.wp || active.dataset.auto || active.dataset.setup || active.dataset.planTarget || active.dataset.ob || active.dataset.obDay || active.dataset.closing);
     const pos = focusKey && active.selectionStart;
     // Új fiók: a fülek helyett a bevezetés (heti anyag addig nem készül).
     const ob = needsOnboarding();
@@ -1858,7 +1945,7 @@
       $("#view").innerHTML = VIEWS[tab](D);
     }
     if (focusKey) {
-      const n = $(`[data-field="${focusKey}"],[data-add-input="${focusKey}"],[data-wish="${focusKey}"],[data-money="${focusKey}"],[data-wp="${focusKey}"],[data-auto="${focusKey}"],[data-setup="${focusKey}"],[data-plan-target="${focusKey}"],[data-ob="${focusKey}"],[data-ob-day="${focusKey}"]`);
+      const n = $(`[data-field="${focusKey}"],[data-add-input="${focusKey}"],[data-wish="${focusKey}"],[data-money="${focusKey}"],[data-wp="${focusKey}"],[data-auto="${focusKey}"],[data-setup="${focusKey}"],[data-plan-target="${focusKey}"],[data-ob="${focusKey}"],[data-ob-day="${focusKey}"],[data-closing="${focusKey}"]`);
       if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} }
     }
     renderTiming();
@@ -2198,6 +2285,10 @@
       case "openQuarter": quarterOpen = true; tab = "weekly"; try { localStorage.setItem(TAB_KEY, tab); } catch {} render(); window.scrollTo(0, 0); break;
       case "quarter": chooseQuarter(b.dataset.w, id, v); break;
       case "quarterDone": finishQuarter(b.dataset.w); break;
+      case "closeFb": setFeedback(b.dataset.w, v); break;
+      case "closeFocus": setClosing(b.dataset.w, { focus: closingFor(addDays(b.dataset.w, 7)).focus === v ? null : v }); break;
+      case "closeSkip": setClosing(b.dataset.w, { skip: !closingFor(addDays(b.dataset.w, 7)).skip }); break;
+      case "closeCue": { const a = areasList().find((x) => x.k === v); if (a) setClosing(b.dataset.w, { ifText: a.cue.trim() }); break; }
       case "closeWeek": closeWeek(b.dataset.w); break;
       case "wpReset": {
         const w = schedWeek || weekKey();
@@ -2272,6 +2363,12 @@
       editPlan((p) => { p.days = { ...p.days, [t.dataset.obDay]: String(t.value).slice(0, 80) }; }, false);
     } else if ("obAuto" in t.dataset) {
       mutate((s) => { const a = s.autoItems.find((x) => x.id === OB_AUTO); if (a) a.block = t.value; }, false);
+    } else if (t.dataset.closing) {
+      const [w, f] = t.dataset.closing.split("|");
+      setClosing(w, { [f]: String(t.value).slice(0, 160) }, false);
+      const now = $("#ifThenNow"), c = closingFor(addDays(w, 7)), r = state.reports[w];
+      if (now) now.innerHTML = ifThenPreview({ ...c, ifText: c.ifText ?? suggestIf(r) });
+      if ($("#closePrint")) $("#closePrint").innerHTML = closePrint(addDays(w, 7));
     } else if (t.dataset.quarterGoal) {
       const [sunday, key] = t.dataset.quarterGoal.split("|");
       setDecision(sunday, key, { goal: clampGoal(t.value) }, false);
@@ -2503,6 +2600,8 @@
     prepareState();
     window.__hidDemoState = () => state; // csak a helyi demóban, ellenőrzéshez
     window.__hidDemoTask = quarterTask;
+    window.__hidDemoSched = schedDoc;
+    state.closings[weekKey()] = { focus: "sport", ifText: "túlóra után érek haza", thenText: "átöltözöm, és tíz percet mozgok" };
     state.plans[0].days = { 1: "Munka", 2: "Edzés + zene", 3: "Tanulás", 4: "Edzés + zene", 5: "Szabad", 6: "Munka / tanulás", 7: "Pihenés" };
     show("app");
     $("#today").textContent = fmtDate(todayStr());

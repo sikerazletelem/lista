@@ -1,7 +1,7 @@
 // A heti terv a telefonon (legfelül): csak a mai sor, az egész hét egy koppintásra nyílik.
 //
 // A Kiértékelő (laptop) írja a users/{uid}/sched dokumentumokat a vásárlási listáéval azonos
-// lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }] },
+// lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }], ifthen } (ifthen: a hét ha–akkor terve, kész mondat, vagy üres),
 // vaz = { vaz, note, auto } (auto: az automatikus heti tételek, app.js),
 // config = { blocks[{id, label, color, hidden}], areas[{id, label, kind, social, hidden}], relations[{id, label, hidden}], rests[{id, label, hidden}] } (a fiók nevei:
 // ebből rajzol az app.js és a napi.js; az utoljára kapott marad meg, offline is).
@@ -37,6 +37,7 @@ const HetiTerv = (() => {
     if (!el) return;
     const all = read(), now = new Date(), w = monday(now), r = key ? rows(all, w) : null;
     if (!r) { el.innerHTML = ""; return; }
+    const ifthen = all[w] && typeof all[w].ifthen === "string" ? all[w].ifthen : ""; // a hét ha–akkor terve, a mai sor fölött
     const t = dow(now), today = r[t] || {};
     // Kiesett nap (a Kiértékelőben jelölve, itt csak megjelenik): szürkés sor, szünet jel.
     const week = r.map((x, i) => {
@@ -45,6 +46,7 @@ const HetiTerv = (() => {
     }).join("");
     el.innerHTML = `
       <section class="ma">
+        ${ifthen ? `<div class="ma-ha">${esc(ifthen)}</div>` : ""}
         <div class="ma-l">Ma · ${DAYS[t].toLowerCase()}${today.off ? ` <span class="ma-off">${PAUSE} kiesett nap</span>` : ""}</div>
         <div class="ma-b">${esc(today.blokk) || "Nincs megadva blokk."}</div>
         ${today.kimenet ? `<div class="ma-k"><span>Kimenet:</span> ${esc(today.kimenet)}</div>` : ""}
