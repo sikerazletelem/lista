@@ -343,10 +343,10 @@ function renderSync(state) {
     return;
   }
   el.innerHTML = `
-    ${setup ? `<div class="setup-h"><b>Bejelentkezés</b>Ugyanazzal az e-mail címmel és jelszóval, mint a gépen. ${Vasarlas.hasPending() ? "Utána a párosítás magától megtörténik." : "Utána jön a párosítás."}</div>` : ""}
+    ${setup ? `<div class="setup-h"><b>Bejelentkezés</b>Az e-mail címed és az <strong>alap (belépési) jelszavad</strong> kell: az, amit a fiókodhoz a Firebase e-mailjében állítottál be. Nem a titkosítási jelszó, azt a telefonon soha ne írd be. ${Vasarlas.hasPending() ? "Utána a párosítás magától megtörténik." : "Utána jön a párosítás."}</div>` : ""}
     <form id="syncForm"${setup ? ' class="big"' : ""}>
       <input type="email" name="email" placeholder="E-mail" autocomplete="username" required>
-      <input type="password" name="password" placeholder="Jelszó" autocomplete="current-password" required>
+      <input type="password" name="password" placeholder="Alap (belépési) jelszó" autocomplete="current-password" required>
       <button type="submit">Belépés</button>
     </form>`;
   $("#syncForm").addEventListener("submit", async (e) => {

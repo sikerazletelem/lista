@@ -2290,7 +2290,7 @@
         `<ol class="ob-text ob-ol">
           <li>Itt lent kapcsold be: megjelenik egy QR-kód.</li>
           <li>Olvasd be a telefon kamerájával: megnyílik a Híd a telefonon.</li>
-          <li>Jelentkezz be ugyanazzal az e-mail címmel és jelszóval, mint itt. A párosítás magától megtörténik, és megjelennek az ágaid.</li>
+          <li>Jelentkezz be az e-mail címeddel és az <b>alap (belépési) jelszavaddal</b>: azzal, amit a Firebase e-mailjében állítottál be. Nem a titkosítási jelszó kell. A párosítás magától megtörténik, és megjelennek az ágaid.</li>
           <li>Tedd ki a Hidat a kezdőképernyőre: a telefon megmutatja, hogyan.</li></ol>
         ${shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : shopBoxHtml()}
         <p class="small ob-note">Később is megteheted: Beállítások fül → A telefon párosítása.</p>`);

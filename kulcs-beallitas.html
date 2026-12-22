@@ -30,12 +30,18 @@
   <h1>Híd — a titkosítási kulcs beállítása</h1>
   <p class="hint">Ez egy egyszeri, laptopos lépés. Itt jön létre a kulcspár, amivel a telefon titkosítani, a Kiértékelő pedig visszafejteni tud. Ezt az oldalt nem kell megjegyezni, nem kell rendszeresen használni.</p>
 
+  <section>
+    <h2>Két külön jelszavad lesz</h2>
+    <p class="hint" style="margin:0"><strong>1. Alap (belépési) jelszó:</strong> ezt a Firebase e-mailjében állítottad be. Ezzel lépsz be az e-mail címed mellé, a gépen és a telefonon is.<br>
+    <strong>2. Titkosítási jelszó:</strong> ezt itt találod ki. Csak a gépen kell, a Kiértékelő feloldásához; a telefonon soha ne írd be. Legyen más, mint az alap jelszó.</p>
+  </section>
+
   <section id="loginSec">
     <h2>1. Bejelentkezés</h2>
-    <p class="hint">Ugyanaz az e-mail és jelszó, amit a Firebase Authentication „Users” fülén létrehoztál.</p>
+    <p class="hint">Az e-mail címed és az alap jelszavad: az, amit a fiókodhoz a Firebase e-mailjében állítottál be.</p>
     <label for="email">E-mail</label>
     <input id="email" type="email" autocomplete="username">
-    <label for="pw">Jelszó</label>
+    <label for="pw">Alap (belépési) jelszó</label>
     <input id="pw" type="password" autocomplete="current-password">
     <button id="loginBtn">Belépés</button>
     <div class="out" id="loginOut"></div>
@@ -48,7 +54,7 @@
 
   <section id="createSec" hidden>
     <h2>3. Kulcs létrehozása</h2>
-    <p class="hint">Ezt csak egyszer kell megtenni. A jelszót írd le biztos helyre — ez fogja feloldani a Kiértékelőt.</p>
+    <p class="hint">Ezt csak egyszer kell megtenni. Találj ki egy új jelszót, ne az alap jelszavadat írd be. Írd le biztos helyre: ez fogja feloldani a Kiértékelőt a gépen.</p>
     <label for="pw1">Titkosítási jelszó (legalább 10 karakter)</label>
     <input id="pw1" type="password" autocomplete="new-password">
     <label for="pw2">Jelszó még egyszer</label>
@@ -66,7 +72,7 @@
   <section id="existingSec" hidden>
     <h2>3. A kulcs már létezik</h2>
     <p class="hint" id="createdInfo"></p>
-    <label for="pw3">Jelszó (ellenőrzéshez)</label>
+    <label for="pw3">Titkosítási jelszó (ellenőrzéshez)</label>
     <input id="pw3" type="password" autocomplete="current-password">
     <button id="verifyBtn">Feloldás kipróbálása</button>
     <button id="dl2" class="alt">Kulcsfájl letöltése (biztonsági mentés)</button>

@@ -27,7 +27,9 @@
 // v30: egyszeri, dátumhoz kötött automatikus tétel (negyedéves felülvizsgálat).
 // v31: „Rutinok” és „Nyitott irányok” a napi kártyán. v32: a hét ha–akkor terve a mai sor fölött.
 // v33: a „Mi vitte el?” válaszai a fiók neveiből (sched/config tooks).
-const CACHE = "hid-lista-v34";
+// v35: a belépésnél kiírja, hogy az alap (belépési) jelszó kell, nem a titkosítási.
+// A napi kártya kijelölt gombjai zöldek (a Samsung Internet kényszerített sötétítése miatt).
+const CACHE = "hid-lista-v35";
 const FILES = ["./", "index.html", "style.css", "kerdes.js", "store.js", "hid-crypto.js", "sync.js", "napi.js", "hetiterv.js", "vasarlas.js", "firebase-config.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

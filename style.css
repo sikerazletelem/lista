@@ -9,6 +9,10 @@
   --rd: #C1553D;  --rd-tint: #FBEEEA;
   --tl: #2A8494;  --tl-tint: #E6F2F4;
   --ol: #6F7D33;  --ol-tint: #F1F3E4;
+  /* a kijelölt gomb: világosban közepes zöld, mert a böngésző kényszerített sötétítése ezt a változatot
+     festi át, és a világos zöldön olvashatatlan lenne a felirat; sötétben világoszöld */
+  --on: #2A8373; --on-ink: #FFFFFF;
+  color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -22,6 +26,7 @@
     --rd: #E28A70;  --rd-tint: #331E18;
     --tl: #6CC1CE;  --tl-tint: #142B2F;
     --ol: #B3C272;  --ol-tint: #252A14;
+    --on: #7FD1BD; --on-ink: #10201C;
   }
 }
 * { box-sizing: border-box; }
@@ -161,7 +166,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .napi .bhead { flex-wrap: wrap; }
 .napi .daypick { display: flex; gap: 6px; }
 .napi .daypick button { font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
-.napi .daypick button.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.napi .daypick button.on { background: var(--on); border-color: var(--on); color: var(--on-ink); }
 .napi-b { padding: 4px 14px 14px; }
 .napi .q { margin-top: 14px; }
 .napi .q-l { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
@@ -171,7 +176,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .opts-pair { display: flex; flex-wrap: wrap; gap: 6px; }
 .opts-pair .opts { display: contents; }
 .opt { font: inherit; font-size: 14px; min-height: 42px; min-width: 42px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; }
-.opt.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.opt.on { background: var(--on); border-color: var(--on); color: var(--on-ink); }
 .napi .anchor { display: block; width: 100%; min-height: 64px; resize: vertical; font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
 .napi .anchor:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .napi-status { margin-top: 14px; font-size: 12px; color: var(--faint); }
