@@ -20,15 +20,14 @@ const Napi = (() => {
     return c ? c.areas.filter((a) => !a.hidden) : [];
   };
   // A napi állapotok fiókonként a Kiértékelőből jönnek (sched/config rests); amíg nincsenek meg,
-  // a felajánlott alap három.
-  const REST = [["pihenes", "Feltöltődtem"], ["dolgoztam", "Dolgoztam"], ["menekules", "Csak menekültem"]];
+  // a felajánlott alap négy.
+  const REST = [["pihenes", "Feltöltődtem"], ["dolgoztam", "Dolgoztam"], ["tulsok", "Túl sok volt"], ["menekules", "Elkerültem valamit"]];
   const restConf = () => {
     const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
     const r = c && c.rests ? c.rests.filter((x) => !x.hidden) : [];
     return r.length ? r.map((x) => [esc(x.id), esc(x.label)]) : REST;
   };
   const MULTI = ["took", "areas", "cost"];
-  const REPORT_HOUR = 16; // vasárnap ettől kész a heti anyag a Kiértékelőben
 
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -141,11 +140,11 @@ const Napi = (() => {
   function heti() {
     const el = $("#heti");
     if (!el) return;
-    const now = new Date(), dow = now.getDay();
-    const sunday = dow === 0 ? today() : dow === 1 ? yesterday() : null; // vasárnap 16:00-tól hétfő estig
-    const show = sunday && (dow === 1 || now.getHours() >= REPORT_HOUR) && read(HIDE, null) !== sunday;
+    const dow = new Date().getDay();
+    const sunday = dow === 0 ? today() : dow === 1 ? yesterday() : null; // vasárnap reggeltől hétfő estig nyitva
+    const show = sunday && read(HIDE, null) !== sunday;
     el.innerHTML = show
-      ? `<div class="heti"><span>Kész a heti kiértékelés.</span><a href="kiertekelo/">Megnyitás</a><button data-napi-hide="${sunday}" aria-label="Elrejtés">×</button></div>`
+      ? `<div class="heti"><span>Nyitva a heti kiértékelés.</span><a href="kiertekelo/">Megnyitás</a><button data-napi-hide="${sunday}" aria-label="Elrejtés">×</button></div>`
       : "";
   }
 

@@ -326,6 +326,19 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .r-alerts svg.icon { color: var(--c-danger); margin-top: 4px; }
 .r-ok .ok-box { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; margin-top: 3px; border-radius: 4px; background: var(--c-green); }
 .r-ok .ok-box svg.icon { color: #fff; margin: 0; width: 12px; height: 12px; stroke-width: 3; }
+/* „Erre érdemes ránézni”: kérdések, nem hibajelzések, ezért nem piros */
+.r-look li { margin-bottom: 8px; }
+.r-look svg.icon { flex: none; color: var(--c-gold); }
+.look-ans { margin-top: 6px; }
+.look-ans .opt:disabled { cursor: default; }
+.look-more { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.look-more summary { cursor: pointer; }
+.r-close { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); gap: 12px; }
+.plan-next:empty { display: none; }
+.plan-next { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.rel-since { display: block; margin-top: 2px; }
+.set-kind { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); }
+.set-kind .field-input { width: auto; }
 .r-energy { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
 .r-eday { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ebar.big { width: 100%; height: 56px; }
@@ -354,6 +367,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   .content { max-width: none; }
   .report { border: none; box-shadow: none; padding: 0; }
   .r-sec { break-inside: avoid; }
+  .look-ans .opt:not(.on) { display: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
