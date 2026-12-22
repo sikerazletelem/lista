@@ -14,10 +14,16 @@ const Napi = (() => {
   const TOOK = [["tarsas", "társas"], ["faradtsag", "fáradtság"], ["tuloras", "túlóra"], ["egyeb", "egyéb"]];
   const ENERGY = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]];
   // A területek nevei fiókonként a Kiértékelőből jönnek (hetiterv.js, sched/config). Amíg nincsenek
-  // meg, a „Mire ment érdemi idő?” kérdés kimarad. social = ehhez jönnek a társas kérdések.
+  // meg, a „Rutinok” és a „Nyitott irányok” kimarad. kind: open = nyitva tartott (nyitott irány), a többi
+  // (routine, collect) a rutinok közé kerül; régebbi config-ban nincs kind, akkor minden terület oda.
   const areaConf = () => {
     const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
     return c ? c.areas.filter((a) => !a.hidden) : [];
+  };
+  // A kapcsolati irányok (a steps mezőbe kerül, amelyik felé aznap volt lépés).
+  const relConf = () => {
+    const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
+    return c ? c.relations.filter((r) => !r.hidden) : [];
   };
   // A napi állapotok fiókonként a Kiértékelőből jönnek (sched/config rests); amíg nincsenek meg,
   // a felajánlott alap négy.
@@ -27,7 +33,7 @@ const Napi = (() => {
     const r = c && c.rests ? c.rests.filter((x) => !x.hidden) : [];
     return r.length ? r.map((x) => [esc(x.id), esc(x.label)]) : REST;
   };
-  const MULTI = ["took", "areas", "cost"];
+  const MULTI = ["took", "areas", "steps", "cost"];
 
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -161,7 +167,8 @@ const Napi = (() => {
     const one = (f) => (v) => e[f] === v, many = (f) => (v) => has(f, v);
     const q = (label, body) => `<div class="q"><div class="q-l">${label}</div>${body}</div>`;
     const miss = e.plan === "reszben" || e.plan === "nem";
-    const areas = areaConf();
+    const group = (f, list) => (list.length ? opts(f, list.map((a) => [esc(a.id), esc(a.label)]), many(f)) : "");
+    const areas = areaConf(), routines = areas.filter((a) => a.kind !== "open"), open = areas.filter((a) => a.kind === "open"), rels = relConf();
     el.innerHTML = `
       <section class="block napi">
         <div class="bhead"><h2>Napi kártya</h2>
@@ -171,7 +178,8 @@ const Napi = (() => {
           ${q("Ment a terv szerint a nap?", opts("plan", PLAN, one("plan")))}
           ${miss ? q("Mi vitte el?", opts("took", TOOK, many("took"))) : ""}
           ${q("Energia ma <span>(1 = kimerült, 5 = tele)</span>", opts("energy", ENERGY, (v) => e.energy === v))}
-          ${areas.length ? q("Mire ment érdemi idő?", opts("areas", areas.map((a) => [esc(a.id), esc(a.label)]), many("areas"))) : ""}
+          ${routines.length ? q("Rutinok <span>(amire érdemi idő ment)</span>", group("areas", routines)) : ""}
+          ${open.length || rels.length ? q("Nyitott irányok <span>(ami felé tettél valamit)</span>", `<div class="opts-pair">${group("areas", open)}${group("steps", rels)}</div>`) : ""}
           ${q("Napi állapot", opts("rest", restConf(), one("rest")))}
           ${q(`Mire fogsz emlékezni ${yest ? "a tegnapi" : "a mai"} napból?`, `<textarea class="anchor" data-napi-text="anchor" rows="2" maxlength="300" aria-label="Horgonymondat">${esc(e.anchor || "")}</textarea>`)}
           <div class="napi-status" id="napi-status"></div>

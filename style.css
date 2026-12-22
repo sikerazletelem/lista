@@ -167,6 +167,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .napi .q-l span { font-weight: 400; font-size: 12px; color: var(--faint); }
 .napi .q-sub { margin-top: 14px; padding: 2px 12px 12px; border-radius: 12px; background: var(--me-tint); }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opts-pair { display: flex; flex-wrap: wrap; gap: 6px; }
+.opts-pair .opts { display: contents; }
 .opt { font: inherit; font-size: 14px; min-height: 42px; min-width: 42px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; }
 .opt.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .napi .anchor { display: block; width: 100%; min-height: 64px; resize: vertical; font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
