@@ -2,7 +2,7 @@
 //
 // A Kiértékelő (laptop) írja a users/{uid}/sched dokumentumokat a vásárlási listáéval azonos
 // lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }], ifthen } (ifthen: a hét ha–akkor terve, kész mondat, vagy üres),
-// vaz = { vaz, note, auto } (auto: az automatikus heti tételek, app.js),
+// vaz = { vaz, note, auto, noReport } (auto: az automatikus heti tételek, app.js; noReport: új fióknál az a vasárnap, amiről nem készül heti kiértékelés),
 // config = { blocks[{id, label, color, hidden}], areas[{id, label, kind, social, hidden}], relations[{id, label, hidden}], rests[{id, label, hidden}], tooks[{id, label, hidden}] } (a fiók nevei:
 // ebből rajzol az app.js és a napi.js; az utoljára kapott marad meg, offline is).
 // Itt csak olvassuk. A kulcsot a vasarlas.js adja át (setKey), a fő kulcs nem kerül a telefonra.
@@ -111,6 +111,7 @@ const HetiTerv = (() => {
     return { blocks: c.blocks.filter(ok), areas: c.areas.filter(ok), relations: Array.isArray(c.relations) ? c.relations.filter(ok) : [], rests: Array.isArray(c.rests) ? c.rests.filter(ok) : null, tooks: Array.isArray(c.tooks) ? c.tooks.filter(ok) : null };
   }
   const paired = () => !!key;
+  const noReport = () => { const v = read().vaz; return (v && v.noReport) || null; };
 
-  return { setKey, onAuth, render, auto, config, paired };
+  return { setKey, onAuth, render, auto, config, paired, noReport };
 })();

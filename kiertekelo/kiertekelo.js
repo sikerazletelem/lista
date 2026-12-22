@@ -60,7 +60,7 @@
     // setup = { blocks[{id, label, color}], areas[{id, label, color, target, social}],
     //           incomeSources[{id, label}], relations[{id, label, desc}], rests[…], tooks[{id, label}], doneAt, step }
     // doneAt = a bevezetés kész (amíg üres, a fülek helyett a bevezetés látszik); step = a bevezetés
-    // lépése, ahol abbamaradt (2–7; az 1. lépésnél még nincs setup).
+    // lépése, ahol abbamaradt (2–5; az 1. lépésnél még nincs setup); modules = modulkapcsolók (lásd moduleOn).
     // setupSeedAt = egyszeri jelző (a meglévő fiókba 2026-11-28-án került a setup). Új fióknál a
     // setup null marad a bevezetésig, addig a NEUTRAL_SETUP nevei látszanak.
     setup: null,
@@ -71,6 +71,9 @@
     // --- heti zárólépés (2026-12-22): { hétfő: { focus, ifText, thenText, skip, feedback } }. A kulcs annak a hétnek a
     // hétfője, AMELYIKRE SZÓL (a kiértékelt hét utáni hét). Külön a weekPlans-től: a visszaállítás nem törli.
     closings: {},
+    // --- új fiók csonka első hete (2026-12-22): a hét hétfője, ha a követés nem hétfőn indult. Csak a bevezetés vége
+    // írja (obDone); meglévő fióknál null, ott semmi nem változik. ---
+    firstWeek: null,
     quarters: {},           // { a negyedév első vasárnapja: { doneAt, decisions: { "area:id" | "relation:id": { choice, goal, … } } } }
   };
 
@@ -94,19 +97,15 @@
   //              social = ehhez tartoznak a társas napok
   //              recharge = a „feltöltő” szerepű napi állapot (alapból „Feltöltődtem”) ide is számít
   //   mindegyik: hidden = megszüntetve (a régi adat megmarad, csak nem látszik)
-  // Új fiók a bevezetésig semleges kezdőnevekkel fut.
+  // Új fiók a bevezetésig semleges kezdőnevekkel fut; terület nincs előre megadva, a modulok ki vannak kapcsolva.
   const NEUTRAL_SETUP = {
+    modules: { identity: false, income: false, balance: false, wheels: false },
     blocks: [
       { id: "munka", label: "Munka", color: "green", watch: true },
       { id: "otthon", label: "Otthon", color: "blue" },
       { id: "vasarlas", label: "Vásárlás", color: "purple" },
     ],
-    areas: [
-      { id: "munka", label: "Munka", color: "green", target: 3 },
-      { id: "sport", label: "Sport", color: "red", target: 2 },
-      { id: "pihenes", label: "Feltöltődés", color: "blue", target: 1, recharge: true },
-      { id: "tarsas", label: "Társas", color: "purple", target: 2, social: true },
-    ],
+    areas: [],
     incomeSources: [{ id: "fo", label: "Bevétel" }],
     relations: [],
     tooks: [{ id: "tarsas", label: "társasidő" }, { id: "faradtsag", label: "fáradtság" }, { id: "munka", label: "munka" }, { id: "egyeb", label: "egyéb" }],
@@ -136,6 +135,16 @@
     const s = (state && state.setup) || NEUTRAL_SETUP;
     return s.rests && s.tooks ? s : { ...s, rests: s.rests || DEFAULT_RESTS, tooks: s.tooks || DEFAULT_TOOKS };
   };
+  // Modulkapcsolók (2026-12-22, setup.modules). Ha a mező hiányzik, a kész bevezetésű (meglévő) fióknál minden
+  // modul be van kapcsolva; új vagy félbehagyott bevezetésű fióknál ki. Csak a megjelenítést szűri: a tárolt adat
+  // és a heti anyagok (look, income) teljesek maradnak, visszakapcsolva minden újra látszik.
+  const MODULES = [
+    ["identity", "Ki vagyok", "Identitás, nagy és köztes cél, és a célok lebontása (Ki vagyok és Utak fül, negyedéves felülvizsgálat).", "Megjelent a „Ki vagyok” fül."],
+    ["income", "Bevétel", "Havi bevétel forrásonként, saját küszöbökkel (Utak fül, Áttekintés, heti kiértékelés).", "A források és a küszöbök itt lent, a „Bevétel” résznél állíthatók be."],
+    ["balance", "Egyensúly", "Egészség, jelenlét és kapcsolati irányok, határidő nélkül (Egyensúly fül, napi kártya, heti kiértékelés).", "Megjelent az „Egyensúly” fül. A kapcsolati irányok itt lent adhatók meg."],
+    ["wheels", "Kerekek", "Élet-kerék az Áttekintésen és teendő-kerék a Jegyzet fülön.", "A kerekek az Áttekintésen és a Jegyzet fülön látszanak."],
+  ];
+  const moduleOn = (k) => { const s = state && state.setup; return s ? (s.modules ? !!s.modules[k] : !!s.doneAt) : false; };
   // Az ágak ikonja a teendő-keréken (2026-12-22): a választott (blocks[].icon), különben az azonosítóhoz illő,
   // különben a listában az első, amit még egy ág sem használ.
   const BLOCK_ICONS = [["route", "útvonal"], ["home", "ház"], ["heart", "szív"], ["cart", "kosár"], ["book", "könyv"], ["briefcase", "táska"], ["users", "emberek"], ["sparkle", "csillag"], ["sun", "nap"], ["dumbbell", "súlyzó"], ["calendar", "naptár"], ["bulb", "villanykörte"]];
@@ -159,8 +168,9 @@
   const openAreas = () => areasList().filter((a) => a.kind === "open");
   const socialArea = () => areasList().find((a) => a.social) || null;
   const rechargeArea = () => areasList().find((a) => a.recharge) || null;
-  const incomeSources = () => SETUP().incomeSources.filter((x) => !x.hidden);
-  const relationsList = () => SETUP().relations.filter((x) => !x.hidden);
+  const incomeSources = () => (moduleOn("income") ? SETUP().incomeSources.filter((x) => !x.hidden) : []);
+  const relationsKept = () => SETUP().relations.filter((x) => !x.hidden); // a modultól függetlenül (a heti anyagok számításához)
+  const relationsList = () => (moduleOn("balance") ? relationsKept() : []);
   const restsAll = () => SETUP().rests.map((r) => { const role = ROLE_ICON[r.role] ? r.role : "neutral";
     return { k: r.id, label: r.label, c: r.color, role, warnKind: (role === "warn" && r.warnKind) || null, icon: ROLE_ICON[role], hidden: !!r.hidden }; });
   const restsList = () => restsAll().filter((r) => !r.hidden);
@@ -223,11 +233,11 @@
 
   const TABS = [
     { k: "overview", label: "Áttekintés", icon: "grid" },
-    { k: "identity", label: "Ki vagyok", icon: "compass" },
+    { k: "identity", label: "Ki vagyok", icon: "compass", mod: "identity" },
     { k: "log", label: "Napi napló", icon: "pen" },
     { k: "weekly", label: "Heti", icon: "calendar" },
     { k: "paths", label: "Utak", icon: "route" },
-    { k: "balance", label: "Egyensúly", icon: "heart" },
+    { k: "balance", label: "Egyensúly", icon: "heart", mod: "balance" },
     { k: "ideas", label: "Ötletek", icon: "bulb" },
     { k: "notes", label: "Jegyzet", icon: "list" },
     { k: "custom", label: "Személyre szabás", icon: "sliders" },
@@ -660,8 +670,9 @@
     if (!state.incomeMonth) { state.incomeMonth = m; changed = true; }
     else if (state.incomeMonth !== m) {
       // Hónapváltás (5-én): az eddigi összeg az előző hónaphoz kerül, a mező nullázódik.
-      state.incomeHistory[state.incomeMonth] = Object.fromEntries(Object.entries(state.income).map(([k, v]) => [k, Number(v) || 0]));
-      state.income = Object.fromEntries(incomeSources().map((x) => [x.id, 0]));
+      // Kikapcsolt Bevétel modulnál az üres hónap nem kerül az előzményekbe.
+      if (moduleOn("income") || incomeSum(state.income)) state.incomeHistory[state.incomeMonth] = Object.fromEntries(Object.entries(state.income).map(([k, v]) => [k, Number(v) || 0]));
+      state.income = Object.fromEntries(SETUP().incomeSources.filter((x) => !x.hidden).map((x) => [x.id, 0]));
       state.incomeMonth = m;
       changed = true;
     }
@@ -744,13 +755,16 @@
     return today <= addDays(sunday, 1) ? "open" : "closed";
   }
   // Egy heti anyag válaszolható-e még (éjfél után nyitva maradt lapon se lehessen).
+  // Új fiók csonka első hete: ha csak a vasárnap van benne, nem készül róla kiértékelés; különben készül, de
+  // „terv alatt” jelzés nélkül.
+  const firstWeekSkipped = () => !!state.firstWeek && isoDow(state.trackingStart) === 7;
   const isOpenReport = (r) => !!r && r.v === 2 && !r.final && reportDue(r.week) === "open";
   const byWeekDesc = (a, b) => (a.week < b.week ? 1 : -1);
   function ensureReports() {
     if (!state || !state.trackingStart || !daysLoaded || !itemsLoaded) return false;
     let changed = false;
     const cur = weekKey();
-    let w = weekKey(parseDay(state.trackingStart));
+    let w = firstWeekSkipped() ? addDays(state.firstWeek, 7) : weekKey(parseDay(state.trackingStart));
     for (let guard = 0; w <= cur && guard < 200; guard++, w = addDays(w, 7)) {
       const due = reportDue(w), old = state.reports[w];
       if (!due || (old && old.final)) continue;
@@ -832,11 +846,12 @@
       if (kind === "open") { if (idle) look.push({ kind: "open", id: k, label, days, weeks: A.idleWeeks }); }
       else if (idle) look.push({ kind: "area", id: k, label, days, weeks: A.idleWeeks, goal: Number(goals[k]) || 0 });
       else if (n >= t) ok.push(`${label}: ${n} alkalom, a terv ${t}.`);
+      else if (monday === state.firstWeek) continue; // csonka első hét: a teljes heti cél nem kérhető számon
       else if (grace && t - n === 1) ok.push(`${label}: ${n} alkalom, a terv ${t}; a vasárnap még hátravan.`);
       else look.push({ kind: "under", id: k, label, n, t, days });
     }
     // Kapcsolatok: irányonként az utolsó jelölt lépéstől számolva.
-    for (const x of relationsList()) {
+    for (const x of relationsKept()) {
       const days = daysBetween(relationLast(x.id) || relationStart(x), sunday);
       if (days >= A.relDays) look.push({ kind: "relation", id: x.id, label: x.label, days });
     }
@@ -896,6 +911,10 @@
     }
     return "";
   }
+  // Kikapcsolt Egyensúly modulnál az egészség- és kapcsolat-jelzés nem látszik (a tárolt anyagban megmarad). A régi
+  // formájú anyagban kész szövegek vannak, ott a mondat eleje árulja el.
+  const lookShown = (r) => (moduleOn("balance") ? r.look : r.look.filter((x) => x.kind !== "relation" && x.kind !== "health"));
+  const alertsShown = (r) => (moduleOn("balance") ? r.alerts : r.alerts.filter((a) => !/^(Egészség, „|Kapcsolatok: \d+ hete nem volt lépés)/.test(a)));
   // Gyors válasz csak két kérdésnél van: érintetlen terület, és a vegyes figyelmeztető állapot.
   const lookKey = (it) => (it.kind === "warn" ? "warn" : `${it.kind === "open" ? "open" : "area"}:${it.id}`);
   function lookOptions(it) {
@@ -1002,7 +1021,7 @@
       const open = list.filter((i) => !i.done).length, last = Math.max(0, ...list.map((i) => i.updatedAt || 0));
       if (open && Date.now() - last >= span * 86400000) alerts.push(`${b.label} lista: ${open} nyitott tétel, ${A.idleWeeks} hete egyikhez sem nyúltál.`);
     }
-    const rels = relationsList(), relSpan = A.relWeeks * 7, lastStep = rels.map((x) => relationLast(x.id)).filter(Boolean).sort().pop();
+    const rels = relationsKept(), relSpan = A.relWeeks * 7, lastStep = rels.map((x) => relationLast(x.id)).filter(Boolean).sort().pop();
     if (rels.length && daysBetween(state.relationships.startDate || state.trackingStart, sunday) >= relSpan && (!lastStep || daysBetween(lastStep, sunday) >= relSpan))
       alerts.push(`Kapcsolatok: ${A.relWeeks} hete nem volt lépés ${withArticle(rels.map((x) => x.label.toLowerCase()).join(" vagy ")).replace(/^A/, "a")} felé.`);
     if (st.energyAvg != null && energyPrev != null && energyPrev - st.energyAvg >= 0.5)
@@ -1045,7 +1064,10 @@
   function quarterRows(sunday) {
     const start = addDays(sunday, 1 - QUARTER_WEEKS * 7);
     const weeks = Array.from({ length: QUARTER_WEEKS }, (_, i) => addDays(start, 7 * i)).filter((w) => addDays(w, 6) >= state.trackingStart)
-      .map((w) => { const days = weekDays(w); return { w, days, areas: statsFor(days).areas, goals: scaleTargets(planFor(w).targets, offIn(days).length) }; });
+      .map((w) => {
+        const days = weekDays(w), before = w === state.firstWeek ? days.filter((d) => d < state.trackingStart && !state.offDays[d]).length : 0; // csonka első hét: arányosan
+        return { w, days, areas: statsFor(days).areas, goals: scaleTargets(planFor(w).targets, offIn(days).length + before) };
+      });
     const sum = (f) => weeks.reduce((t, x) => t + (Number(f(x)) || 0), 0);
     const first = {}; // „csak gyűjt” terület → az első nap, amikor jelölve volt
     for (let d = state.trackingStart; d <= sunday; d = addDays(d, 1)) dayAreas(checkin(d)).forEach((k) => { if (!first[k]) first[k] = d; });
@@ -1111,7 +1133,7 @@
     const title = `Negyedéves felülvizsgálat · ${quarterRange(sunday)}`;
     if (IS_PHONE) return `<div class="card no-print">${eyebrow(title, "blue")}<p class="small" style="margin:0">Ezt a gépen, a Kiértékelő Heti fülén tudod elvégezni.</p></div>`;
     const { weeks, rows } = quarterRows(sunday), left = rows.filter((r) => !rowDecision(sunday, r).choice).length;
-    const goals = [["Nagy cél", state.bigGoal, state.bigGoalWhy], ["Köztes cél", state.mediumGoal, state.mediumGoalWhy]].filter(([, g, w]) => g || w)
+    const goals = [["Nagy cél", state.bigGoal, state.bigGoalWhy], ["Köztes cél", state.mediumGoal, state.mediumGoalWhy]].filter(([, g, w]) => moduleOn("identity") && (g || w))
       .map(([l, g, w]) => `<div class="qr-goal"><div class="kicker">${l}</div>${g ? `<div>${esc(g)}</div>` : ""}${w ? `<div class="small">Miért: ${esc(w)}</div>` : ""}</div>`).join("");
     const body = rows.map((r) => {
       const d = rowDecision(sunday, r), needsGoal = d.choice === "change" || d.choice === "regular";
@@ -1404,6 +1426,16 @@
   // Egy hét a telefonnak. A kiesett napok is átmennek (off), a telefon csak megjeleníti őket; ifthen = a hét
   // ha–akkor terve, kész mondatként (a fókusz nem megy át).
   const schedDoc = (w) => ({ week: w, rows: weekSchedule(w).map((r, i) => (state.offDays[addDays(w, i)] ? { ...r, off: true } : r)), ifthen: ifThenText(closingFor(w)) });
+  // A kikapcsolt Egyensúly modul kapcsolati irányai rejtettként mennek át, így a telefonon sem látszanak.
+  const configDoc = () => ({
+    blocks: blocksAll().map((b) => ({ id: b.k, label: b.label, color: b.c, hidden: b.hidden })),
+    areas: areasAll().map((a) => ({ id: a.k, label: a.label, kind: a.kind, social: a.social, hidden: a.hidden })),
+    relations: SETUP().relations.map((r) => ({ id: r.id, label: r.label, hidden: !!r.hidden || !moduleOn("balance") })),
+    rests: restsAll().map((r) => ({ id: r.k, label: r.label, hidden: r.hidden })),
+    tooks: tooksAll().map((x) => ({ id: x.k, label: x.label, hidden: x.hidden })),
+  });
+  // Ha az első vasárnapról nem készül kiértékelés, a telefon se írja ki, hogy nyitva van (csak új fióknál megy át).
+  const noReportField = () => (firstWeekSkipped() ? { noReport: state.trackingStart } : {});
   function mirrorSched() {
     if (DEMO) return;
     clearTimeout(schedTimer);
@@ -1417,15 +1449,9 @@
         // Egyszeri tétel: date van, dow nincs (a régi telefonverzió ezért kihagyja).
         const quarter = quarterTask();
         if (quarter) auto.push(quarter);
-        docs.push(["vaz", { vaz: planFor(cur).days, note: state.planNote || "", auto }]);
+        docs.push(["vaz", { vaz: planFor(cur).days, note: state.planNote || "", auto, ...noReportField() }]);
         // config: a telefon ebből rajzolja a blokkokat és a napi kártya területeit (csak ami ott kell).
-        docs.push(["config", {
-          blocks: blocksAll().map((b) => ({ id: b.k, label: b.label, color: b.c, hidden: b.hidden })),
-          areas: areasAll().map((a) => ({ id: a.k, label: a.label, kind: a.kind, social: a.social, hidden: a.hidden })),
-          relations: SETUP().relations.map((r) => ({ id: r.id, label: r.label, hidden: !!r.hidden })),
-          rests: restsAll().map((r) => ({ id: r.k, label: r.label, hidden: r.hidden })),
-          tooks: tooksAll().map((x) => ({ id: x.k, label: x.label, hidden: x.hidden })),
-        }]);
+        docs.push(["config", configDoc()]);
         await Promise.all(docs.map(async ([id, body]) => ref.doc(id).set({ updatedAt: now, blob: await HidCrypto.sealObj(listKey, body) })));
       } catch { /* következő szerkesztéskor újra próbálja */ }
     }, 800);
@@ -1529,9 +1555,9 @@
   }
   function lookHtml(r) {
     const list = (part) => `<ul class="r-list r-alerts r-look">${part.map((it) => lookItemHtml(r, it)).join("")}</ul>`;
-    if (!r.look.length) return `<p class="small">Ezen a héten nincs külön jelzés.</p>`;
-    const more = r.look.slice(LOOK_MAIN);
-    return list(r.look.slice(0, LOOK_MAIN)) + (more.length
+    const look = lookShown(r), more = look.slice(LOOK_MAIN);
+    if (!look.length) return `<p class="small">Ezen a héten nincs külön jelzés.</p>`;
+    return list(look.slice(0, LOOK_MAIN)) + (more.length
       ? `<details class="look-more no-print"${lookMore ? " open" : ""}><summary>További jelzések: ${more.length}</summary>${list(more)}</details>` : "");
   }
 
@@ -1603,7 +1629,7 @@
       ${feedback ? sec("A hét ha–akkor terve", feedback, "gold") : ""}
       ${r.story && r.story.length ? sec("A hét története", `<ul class="r-list r-story">${r.story.map((x) => `<li><b>${WEEKDAYS[isoDow(x.day)]}</b> · ${esc(x.text)}</li>`).join("")}</ul>`, "blue") : ""}
       ${r.schedule ? sec("A hét terve", scheduleTableHtml(r.week, r.schedule, false, r.offDays || []), "purple") : ""}
-      ${sec("Hová ment a hét (nap / terv)", `<div class="r-areas">${areaRows}</div>${r.offDays && r.offDays.length ? `<p class="r-off">${icon("pause", "icon icon-sm")} ${r.offDays.length} nap kiesés (${r.offDays.map((d) => WEEKDAYS[isoDow(d)].toLowerCase()).join(", ")}) — a terv ehhez arányosan kisebb.</p>` : ""}<p class="small">A függőleges vonal a heti terv; ami túlmegy rajta, az több a tervezettnél.</p>`)}
+      ${sec("Hová ment a hét (nap / terv)", `<div class="r-areas">${areaRows}</div>${r.offDays && r.offDays.length ? `<p class="r-off">${icon("pause", "icon icon-sm")} ${r.offDays.length} nap kiesés (${r.offDays.map((d) => WEEKDAYS[isoDow(d)].toLowerCase()).join(", ")}) — a terv ehhez arányosan kisebb.</p>` : ""}<p class="small">A függőleges vonal a heti terv; ami túlmegy rajta, az több a tervezettnél.${r.week === state.firstWeek ? ` Ez az első, csonka hét (${fmtShort(state.trackingStart)} óta), ezért a terv alatti részre most nem kérdez rá.` : ""}</p>`)}
       ${sec("Ment a terv szerint a nap?", `<div class="r-kv"><span>igen <b class="font-data">${p.igen}</b></span><span>részben <b class="font-data">${p.reszben}</b></span><span>nem <b class="font-data">${p.nem}</b></span></div>${took}`, "gold")}
       ${sec("Energia", `<div class="r-energy">${ebars}</div><p class="small">Átlag: <b class="font-data">${r.energyAvg != null ? round1(r.energyAvg) : "–"}</b>${r.energyPrev != null ? ` · az előző hetek átlaga: <b class="font-data">${round1(r.energyPrev)}</b>` : ""}</p>`, "blue")}
       ${sec("Napi állapot", `<div class="r-kv">${restsAll().filter((x) => (r.rest || {})[x.k] || (!x.hidden && (!r.rest || x.k in r.rest))).map((x) => `<span><i style="background:var(--c-${x.c})"></i>${esc(x.label)} <b class="font-data">${(r.rest || {})[x.k] || 0}</b></span>`).join("")}</div>`, "gold")}
@@ -1611,13 +1637,13 @@
         ? `<div class="r-kv"><span>alkalom <b class="font-data">${s.n}</b></span><span>terven kívül <b class="font-data">${s.offPlan}</b></span>${s.irany.igen + s.irany.jolesett ? `<span>az irányomba vitt <b class="font-data">${s.irany.igen}</b></span><span>csak jólesett <b class="font-data">${s.irany.jolesett}</b></span>` : ""}</div>
            ${s.cost.ido + s.cost.penz + s.cost.fokusz ? `<p class="small">Sokat vitt el: idő ${s.cost.ido} · pénz ${s.cost.penz} · fókusz ${s.cost.fokusz} alkalommal</p>` : ""}`
         : `<p class="small">Ezen a héten nem volt jelölt társas alkalom.</p>`, "purple") : ""}
-      ${incomeSources().length || inc.total ? sec(`Bevétel · ${fmtMonth(inc.month)}`, inc.total == null ? `<p class="small">Nincs adat erre a hónapra.</p>` : `<p><b class="font-data">${fmtHUF(inc.total)}</b>${hasThresholds() ? ` — ${incomeLevel(inc.total)}` : ""}${inc.open ? " (a hónap még tartott, amikor ez készült)" : ""}.</p>`) : ""}
+      ${moduleOn("income") && (incomeSources().length || inc.total) ? sec(`Bevétel · ${fmtMonth(inc.month)}`, inc.total == null ? `<p class="small">Nincs adat erre a hónapra.</p>` : `<p><b class="font-data">${fmtHUF(inc.total)}</b>${hasThresholds() ? ` — ${incomeLevel(inc.total)}` : ""}${inc.open ? " (a hónap még tartott, amikor ez készült)" : ""}.</p>`) : ""}
       ${r.todos && v2 ? sec("Nyitott teendők a hét végén", (() => {
         const list = blocksAll().filter((b) => r.todos[b.k]);
         return `<div class="r-kv">${list.map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b>${LOAD_LEVELS[loadLevel(r.todos[b.k].score)]}</b> (${r.todos[b.k].open} db)${r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`;
       })(), "gold") : ""}
       ${r.todos && !v2 ? sec("Nyitott teendők a hét végén", `<div class="r-kv">${blocksAll().filter((b) => r.todos[b.k] || !b.hidden).map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b class="font-data">${r.todos[b.k] ? r.todos[b.k].open : 0}</b>${r.todos[b.k] && r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`, "gold") : ""}
-      ${v2 ? "" : sec("Figyelmet kér", r.alerts.length ? `<ul class="r-list r-alerts">${r.alerts.map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
+      ${v2 ? "" : sec("Figyelmet kér", alertsShown(r).length ? `<ul class="r-list r-alerts">${alertsShown(r).map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
       ${r.ok.length ? sec("Rendben", `<ul class="r-list r-alerts r-ok">${r.ok.map((a) => `<li><span class="ok-box">${icon("check", "icon")}</span> ${esc(a)}</li>`).join("")}</ul>`) : ""}
       ${v2 ? sec("Erre érdemes ránézni", lookHtml(r), "gold") : ""}
       ${closing ? sec(`A következő hétre · ${weekRange(addDays(r.week, 7))}`, closing, "purple") : ""}
@@ -1627,34 +1653,40 @@
 
   // Heti ütemezés táblázat. Szerkeszthetőn csak a Blokk és a Kimenet írható, és a sor végén
   // ki-be kapcsolható a kiesett nap (lejátszás ↔ szünet jel). `off`: a kiesett napok listája.
-  function scheduleTableHtml(monday, rows, editable, off = []) {
+  const scheduleTableHtml = (monday, rows, editable, off = []) => scheduleTable(scheduleRows(monday, rows, editable, off));
+  const scheduleTable = (rows) => `<table class="wp"><thead><tr><th>Nap</th><th>Blokk</th><th>Kimenet</th><th aria-label="Kiesés"></th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  function scheduleRows(monday, rows, editable, off) {
     const today = todayStr();
     const cell = (n, f, v) => editable
       ? `<textarea class="wp-in" rows="1" data-wp="${monday}|${n}|${f}" aria-label="${WEEKDAYS[n]} — ${f === "blokk" ? "Blokk" : "Kimenet"}">${esc(v)}</textarea>`
       : `<div class="wp-tx">${v ? esc(v) : '<span class="faint">–</span>'}</div>`;
-    const body = rows.map((r, i) => {
+    return rows.map((r, i) => {
       const n = i + 1, d = addDays(monday, i), isOff = off.includes(d);
       const cls = [d === today && "wp-today", isOff && "wp-off"].filter(Boolean).join(" ");
       const sw = editable
         ? `<button class="wp-sw" data-act="offDay" data-v="${d}" aria-pressed="${isOff}" title="${isOff ? "Kiesett nap — visszaállítás" : "Kiesett nap jelölése"}" aria-label="${WEEKDAYS[n]}: ${isOff ? "kiesett nap, visszaállítás" : "kiesett nap jelölése"}">${icon(isOff ? "pause" : "play", "icon icon-sm")}</button>`
         : isOff ? `<span class="wp-sw" aria-label="kiesett nap">${icon("pause", "icon icon-sm")}</span>` : "";
       return `<tr${cls ? ` class="${cls}"` : ""}><th scope="row">${WEEKDAYS[n]}<span class="small">${fmtShort(d)}</span>${isOff ? '<span class="wp-offl">kiesett nap</span>' : ""}</th><td>${cell(n, "blokk", r.blokk)}</td><td>${cell(n, "kimenet", r.kimenet)}</td><td class="wp-swc">${sw}</td></tr>`;
-    }).join("");
-    return `<table class="wp"><thead><tr><th>Nap</th><th>Blokk</th><th>Kimenet</th><th aria-label="Kiesés"></th></tr></thead><tbody>${body}</tbody></table>`;
+    });
   }
+  // Ha a bevezetés vasárnap ért véget, aznap az első terv 8 napos: a mai vasárnap és a következő hét együtt látszik.
+  const firstPlanToday = () => !!state.firstWeek && state.firstWeek === weekKey() && isoDow(todayStr()) === 7 && ymd(new Date(state.setup.doneAt)) === todayStr();
+  const shownWeek = () => schedWeek || (firstPlanToday() ? addDays(weekKey(), 7) : weekKey());
+  const shownWeeks = () => { const w = shownWeek(), cur = weekKey(); return firstPlanToday() && w === addDays(cur, 7) ? [cur, w] : [w]; };
   function scheduleCardHtml() {
-    const cur = weekKey(), w = schedWeek || cur;
-    const label = w === cur ? "Ez a hét" : w === addDays(cur, 7) ? "Jövő hét" : w === addDays(cur, -7) ? "Múlt hét" : "";
-    const edited = !!state.weekPlans[w];
+    const cur = weekKey(), w = shownWeek(), weeks = shownWeeks(), eight = weeks.length === 2;
+    const label = eight ? "Az első terved" : w === cur ? "Ez a hét" : w === addDays(cur, 7) ? "Jövő hét" : w === addDays(cur, -7) ? "Múlt hét" : "";
+    const edited = weeks.some((x) => state.weekPlans[x]);
+    const rows = weeks.flatMap((x) => scheduleRows(x, weekSchedule(x), !IS_PHONE, offIn(weekDays(x))).slice(eight && x === cur ? 6 : 0));
     const cues = IS_PHONE ? [] : wheelAreas().filter((a) => a.cue.trim()); // a rutinok horgonyai, csak a gépen
     return `<div class="card no-print">
       <div class="between">${eyebrow("A hét terve", "purple")}
         <div class="wp-nav"><button class="icon-btn" data-act="wpWeek" data-v="-7" aria-label="Előző hét">‹</button>
-          <span class="font-data">${label ? `<b>${label}</b> · ` : ""}${weekRange(w)}</span>
+          <span class="font-data">${label ? `<b>${label}</b> · ` : ""}${eight ? `${fmtShort(todayStr())} – ${fmtShort(addDays(w, 6))}` : weekRange(w)}</span>
           <button class="icon-btn" data-act="wpWeek" data-v="7" aria-label="Következő hét">›</button></div></div>
       ${cues.length ? `<p class="small cues">${cues.map((a) => `<span><b>${esc(a.label)}:</b> ${esc(a.cue.trim())}</span>`).join(" · ")}</p>` : ""}
       ${weekFocusHtml(w)}
-      ${scheduleTableHtml(w, weekSchedule(w), !IS_PHONE, offIn(weekDays(w)))}
+      ${scheduleTable(rows)}
       <div class="between" style="margin-top:10px"><span class="small">${esc(state.planNote || "")}</span>
         ${!IS_PHONE && edited ? `<button class="link" data-act="wpReset">Visszaállítás az alapvázra</button>` : ""}</div>
     </div>`;
@@ -1671,10 +1703,10 @@
     const days = Object.entries(WEEKDAYS).map(([n, l]) => `<label class="lbl">${l}<input class="field-input" data-plan-day="${n}" value="${esc(p.days[n] || "")}"></label>`).join("");
     const targets = wheelAreas().map((a) => `<label class="lbl">${esc(a.label)}<input type="number" min="0" max="7" class="field-input font-data" data-plan-target="${a.k}" value="${p.targets[a.k] ?? 0}"></label>`).join("");
     const social = Object.entries(WEEKDAYS).map(([n, l]) => `<button class="opt${p.socialDays.includes(+n) ? " on" : ""}" data-act="planSocial" data-v="${n}">${l}</button>`).join("");
-    const al = [["healthDays", "Egészség: ennyi nap után jelez"], ["idleWeeks", "Terület vagy lista: ennyi hét érintetlenség után jelez"], ["relDays", "Kapcsolatok: irányonként ennyi nap lépés nélkül jelez"]]
+    const al = [["healthDays", "Egészség: ennyi nap után jelez"], ["idleWeeks", "Terület vagy lista: ennyi hét érintetlenség után jelez"], ["relDays", "Kapcsolatok: irányonként ennyi nap lépés nélkül jelez"]].filter(([k]) => k === "idleWeeks" || moduleOn("balance"))
       .map(([k, l]) => `<label class="lbl">${l}<input type="number" min="1" class="field-input font-data" data-field="alerts.${k}" value="${A[k]}"></label>`).join("");
     return `<details class="card no-print plan-ed"${planOpen ? " open" : ""}><summary>${eyebrow("Heti terv és jelzések beállítása", "purple")}<div class="plan-next small" id="planNext">${planNextHtml()}</div></summary>
-      <p class="desc">A változtatás ettől a héttől érvényes (a következő hetekre is), a korábbi hetek a saját akkori tervükhöz mérődnek. Ez a terv ${fmtDate(p.from)} óta érvényes.</p>
+      <p class="desc">A változtatás ettől a héttől érvényes (a következő hetekre is), a korábbi hetek a saját akkori tervükhöz mérődnek. Ez a terv ${fmtDate(p.from === state.firstWeek ? state.trackingStart : p.from)} óta érvényes.</p>
       <div class="kicker">A hét napjai</div><div class="stack tight">${days}</div>
       <div class="kicker" style="margin-top:18px">Heti cél: hány napon jusson rá idő</div><div class="grid3">${targets}</div>
       <div class="kicker" style="margin-top:18px">Tervezett társas napok</div><div class="opts">${social}</div>
@@ -1721,8 +1753,8 @@
       return `<div class="stack">
         ${fresh}${quarterCard}
         ${ifThen ? `<div class="week-focus"><p class="ifthen">${esc(ifThen)}</p></div>` : ""}
-        <div>${eyebrow("Élet-kerék — hová ment az elmúlt 7 nap")}<div class="card wheel-card">${wheelSvg(D)}${openSignalsHtml(D)}
-          <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; a halvány sáv rajta túl bónusz: több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>
+        ${!moduleOn("wheels") ? "" : `<div>${eyebrow("Élet-kerék — hová ment az elmúlt 7 nap")}<div class="card wheel-card">${wheelSvg(D)}${openSignalsHtml(D)}
+          <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; a halvány sáv rajta túl bónusz: több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>`}
         ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>`, "gold") : ""}
         ${!incomeSources().length ? "" : !hasThresholds()
           ? card(`${eyebrow(`Havi bevétel · ${fmtMonth(state.incomeMonth)}`)}<div class="inc-total">Jelenlegi összeg: ${fmtHUF(D.totalIncome)}</div>
@@ -1737,8 +1769,8 @@
           <div class="inc-legend font-data"><span>0</span><span>min. ${fmtHUF(T().min)}</span><span class="inc-mid-l">köztes ${fmtHUF(T().midLow)}–${fmtHUF(T().midHigh)}</span><span>nagy cél ${fmtHUF(T().big)}</span></div>
           <div class="inc-total">Jelenlegi összeg: ${fmtHUF(D.totalIncome)}</div>`)}
         ${card(eyebrow("Mai állapot") + restDisplay(D.restToday))}
-        ${D.mgs.achieved && D.mgDays !== null && D.mgDays < REMINDER_DELAY_DAYS ? card(`<div class="celebrate">${icon("party")} Ezt megcsináltad, élvezd ki.</div>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
-        ${D.mgs.achieved && D.mgDays !== null && D.mgDays >= REMINDER_DELAY_DAYS && state.mediumGoalReminder ? card(`<p class="reminder">${esc(state.mediumGoalReminder)}</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
+        ${moduleOn("identity") && D.mgs.achieved && D.mgDays !== null && D.mgDays < REMINDER_DELAY_DAYS ? card(`<div class="celebrate">${icon("party")} Ezt megcsináltad, élvezd ki.</div>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
+        ${moduleOn("identity") && D.mgs.achieved && D.mgDays !== null && D.mgDays >= REMINDER_DELAY_DAYS && state.mediumGoalReminder ? card(`<p class="reminder">${esc(state.mediumGoalReminder)}</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"') : ""}
       </div>`;
     },
 
@@ -1808,7 +1840,7 @@
     weekly() {
       const list = Object.values(state.reports).sort(byWeekDesc);
       const r = list.find((x) => x.week === reportWeek) || list[0];
-      const next = (() => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return ymd(d); })();
+      const next = firstWeekSkipped() && weekKey() === state.firstWeek ? addDays(state.firstWeek, 13) : (() => { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7)); return ymd(d); })();
       const top = r
         ? `<div class="between no-print"><select class="field-input sel" data-report-week aria-label="Melyik hét">${list.map((x) => `<option value="${x.week}"${x.week === r.week ? " selected" : ""}>${weekRange(x.week)}${isOpenReport(x) ? " (nyitva)" : ""}</option>`).join("")}</select>
             <button class="btn btn-dark" data-act="print">${icon("print", "icon icon-sm")} PDF mentése</button></div>
@@ -1831,9 +1863,9 @@
         ${card(eyebrow("Vásárlási lista", "blue") + `<p class="desc">Nagyobb, nem sürgős vásárlások, amik a terv részei. Pipálható és szerkeszthető; a kész tételek a lista aljára kerülnek.</p>
           ${shopState === "unknown" && !DEMO ? `<div class="empty">Betöltés…</div>` : `<div class="stack tight wish-list">${wishes}</div><div id="wishTotal">${wishTotalHtml()}</div>${addRow("wish", "új tétel… (pl. téli cipő)", "blue")}`}
           ${shopState === "none" ? `<p class="small" style="margin:12px 0 0">A lista a telefonon is elérhető lehet: <button class="link" data-act="go" data-v="settings">Beállítások → A telefon párosítása</button></p>` : shopState === "error" ? shopBoxHtml() : ""}`, "blue")}
-        ${card(eyebrow("Nagyobb célok lebontása", "purple") + `<p class="desc">Ide írd le, hogyan bontod le a nagy és köztes célt konkrét, sorban követhető lépésekre.</p>
+        ${!moduleOn("identity") ? "" : card(eyebrow("Nagyobb célok lebontása", "purple") + `<p class="desc">Ide írd le, hogyan bontod le a nagy és köztes célt konkrét, sorban követhető lépésekre.</p>
           <textarea class="field-input" rows="6" data-field="bigGoalsBreakdown" placeholder="pl. 1) … → 2) … → 3) …">${esc(state.bigGoalsBreakdown)}</textarea>`, "purple")}
-        ${!incomeSources().length ? card(eyebrow("Havi bevétel") + `<p class="small" style="margin:0">Nincs bevételi forrás, ezért a bevételt az app nem követi. A <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön adhatsz hozzá.</p>`)
+        ${!moduleOn("income") ? "" : !incomeSources().length ? card(eyebrow("Havi bevétel") + `<p class="small" style="margin:0">Nincs bevételi forrás, ezért a bevételt az app nem követi. A <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön adhatsz hozzá.</p>`)
         : card(eyebrow("Havi bevétel bevitele") + `<div class="two">
           ${incomeSources().map((x) => `<label class="lbl">${esc(x.label)} (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="income.${x.id}" value="${fmtThousands(state.income[x.id])}" placeholder="0"></label>`).join("")}</div>
           <p class="small" style="margin:10px 0 0">Ez a(z) ${fmtMonth(state.incomeMonth)} bevétele. Minden hónap ${INCOME_RESET_DAY}-én nullázódik, az addigi összeg az előző hónaphoz mentődik.</p>
@@ -1856,8 +1888,9 @@
     // a lezárt heti anyagok és a telefonos tételek megmaradnak, és a fül alján visszaállítható.
     custom() {
       const opt = (cur) => COLORS.map(([v, l]) => `<option value="${v}"${cur === v ? " selected" : ""}>${l}</option>`).join("");
-      const S = SETUP(), p = planFor(todayStr());
+      const S = SETUP(), p = planFor(todayStr()), wheels = moduleOn("wheels"), income = moduleOn("income"), balance = moduleOn("balance");
       const vis = (list) => S[list].filter((x) => !x.hidden);
+      const mods = MODULES.map(([k, l, desc]) => `<label class="chk mod-row"><input type="checkbox" data-act="module" data-v="${k}"${moduleOn(k) ? " checked" : ""}><span><b>${l}</b><span class="small">${desc}</span></span></label>`).join("");
       const moveBtns = (list, x, i, n) => `<span class="set-move">
           <button class="icon-btn" data-act="setupMove" data-list="${list}" data-id="${esc(x.id)}" data-v="-1" aria-label="Feljebb"${i === 0 ? " disabled" : ""}>${icon("up", "icon icon-sm")}</button>
           <button class="icon-btn" data-act="setupMove" data-list="${list}" data-id="${esc(x.id)}" data-v="1" aria-label="Lejjebb"${i === n - 1 ? " disabled" : ""}>${icon("down", "icon icon-sm")}</button></span>`;
@@ -1871,7 +1904,7 @@
       const blocks = vis("blocks").map((x, i, a) => `<div class="set-row">
           ${moveBtns("blocks", x, i, a.length)}${name("blocks", x, "az ág neve")}${color("blocks", x)}
           ${flag("blocks", x, "watch", "Áttekintésben")}${hideBtn("blocks", x)}
-          <div class="set-flags"><label class="set-kind">Ikon <span style="color:var(--c-${x.color})">${icon(bIcon[x.id], "icon icon-sm")}</span><select class="field-input" data-setup="blocks|${esc(x.id)}|icon">${BLOCK_ICONS.map(([v, l]) => `<option value="${v}"${bIcon[x.id] === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div></div>`).join("");
+          ${!wheels ? "" : `<div class="set-flags"><label class="set-kind">Ikon <span style="color:var(--c-${x.color})">${icon(bIcon[x.id], "icon icon-sm")}</span><select class="field-input" data-setup="blocks|${esc(x.id)}|icon">${BLOCK_ICONS.map(([v, l]) => `<option value="${v}"${bIcon[x.id] === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`}</div>`).join("");
       const areas = vis("areas").map((x, i, a) => `<div class="set-row set-area">
           ${moveBtns("areas", x, i, a.length)}${name("areas", x, "a terület neve")}${color("areas", x)}
           ${areaKind(x) !== "routine" ? `<span class="small">nincs heti cél</span>` : `<label class="set-target"><input type="number" min="0" max="7" class="field-input font-data" data-plan-target="${esc(x.id)}" value="${p.targets[x.id] ?? 0}" aria-label="Heti cél (nap)"><span>nap / hét</span></label>`}
@@ -1893,26 +1926,29 @@
           ${role === "warn" ? `<div class="set-flags"><label class="set-kind">Mit jelez?<select class="field-input" data-setup="rests|${esc(x.id)}|warnKind">${WARN_KINDS.map(([v, l]) => `<option value="${v}"${(x.warnKind || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>` : ""}</div>`; }).join("");
       const tooks = vis("tooks").map((x, i, a) => `<div class="set-row set-took">${moveBtns("tooks", x, i, a.length)}${name("tooks", x, "pl. telefonozás")}${hideBtn("tooks", x)}</div>`).join("");
       const hidden =[["blocks", "Ág"], ["areas", "Terület"], ["incomeSources", "Bevételi forrás"], ["relations", "Kapcsolat"], ["rests", "Napi állapot"], ["tooks", "„Mi vitte el?” válasz"]]
+        .filter(([list]) => (list !== "incomeSources" || income) && (list !== "relations" || balance))
         .flatMap(([list, l]) => S[list].filter((x) => x.hidden).map((x) => `<div class="between"><span>${l}: ${esc(x.label || "(név nélkül)")}</span>
           <button class="link" data-act="setupShow" data-list="${list}" data-id="${esc(x.id)}">Visszaállítás</button></div>`)).join("");
 
       return `<div class="stack">
         ${state.setup ? "" : card(`<p class="desc" style="margin:0">Most a kezdőnevek látszanak. Amint itt bármit átírsz, a saját neveid lépnek a helyükre.</p>`, null, 'style="background:var(--c-gold-tint);border-color:var(--c-gold)"')}
-        ${card(eyebrow("Ágak a telefonon", "green") + `<p class="desc">A telefonos jegyzet blokkjai. Az „Áttekintésben” jelölésűek az Áttekintés fülön is látszanak, és a heti anyag szól, ha hetek óta nem nyúltál hozzájuk. Az ikon a teendő-keréken segít, hogy melyik név melyik szelethez tartozik. A változás a telefonon a következő megnyitáskor jelenik meg.</p>
+        ${card(eyebrow("Ágak a telefonon", "green") + `<p class="desc">A telefonos jegyzet blokkjai. Az „Áttekintésben” jelölésűek az Áttekintés fülön is látszanak, és a heti anyag szól, ha hetek óta nem nyúltál hozzájuk.${wheels ? " Az ikon a teendő-keréken segít, hogy melyik név melyik szelethez tartozik." : ""} A változás a telefonon a következő megnyitáskor jelenik meg.</p>
           <div class="stack tight">${blocks}</div>${add("blocks", "Új ág")}`, "green")}
-        ${card(eyebrow("Területek — amikre időt fordítasz", "purple") + `<p class="desc">A napi kártyán ezeket jelölöd: a „rutin” és a „csak gyűjt” a „Rutinok”, a „nyitva tartott” a „Nyitott irányok” alatt van. A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). Fajták: „rutin” = van heti célja, és szelet a keréken; „nyitva tartott” = nincs célja, a kerék alatt csak az látszik, volt-e a héten, és ha hetek óta érintetlen, a heti kiértékelés rákérdez; „csak gyűjt” = nincs célja és jelzése, a heti anyagban „N nap”. „Társas”: a heti tervben megadhatod a társas napjaidat, a heti anyag külön számolja (egy lehet). „Feltöltődés”: ide számít a „feltöltő” napi állapot is (egy lehet); bekapcsoláskor a rutin nyitva tartottra vált, de visszaállítható.</p>
+        ${card(eyebrow("Területek — amikre időt fordítasz", "purple") + `<p class="desc">A napi kártyán ezeket jelölöd: a „rutin” és a „csak gyűjt” a „Rutinok”, a „nyitva tartott” a „Nyitott irányok” alatt van. A heti cél a mostani héttől érvényes (ugyanaz, mint a Heti fülön). Fajták: „rutin” = van heti célja${wheels ? ", és szelet a keréken" : ""}; „nyitva tartott” = nincs célja, ${wheels ? "a kerék alatt csak az látszik, volt-e a héten, és " : ""}ha hetek óta érintetlen, a heti kiértékelés rákérdez; „csak gyűjt” = nincs célja és jelzése, a heti anyagban „N nap”. „Társas”: a heti tervben megadhatod a társas napjaidat, a heti anyag külön számolja (egy lehet). „Feltöltődés”: ide számít a „feltöltő” napi állapot is (egy lehet); bekapcsoláskor a rutin nyitva tartottra vált, de visszaállítható.</p>
           <div class="stack tight">${areas}</div>${add("areas", "Új terület")}`, "purple")}
         ${card(eyebrow("Napi állapot", "gold") + `<p class="desc">A napi kártya utolsó előtti kérdése: milyen volt a nap. Szerep: „feltöltő” = a feltöltődés területbe is számít, és aznap zöldes a háttér; „figyelmeztető” = ha egy héten (a figyelmeztetőket együtt számolva) legalább 3 nap ilyen, a heti kiértékelés rákérdez; „semleges” = csak gyűjt. A figyelmeztetőnél megadható, mit jelez: túlterhelésnél azt kérdezi, mit engednél el, elkerülésnél azt, mi lenne egy kicsi első lépés. A régi napok nem változnak: egy átnevezett állapot a régi napokon is az új nevével látszik.</p>
           <div class="stack tight">${rests}</div>${add("rests", "Új állapot")}`, "gold")}
         ${card(eyebrow("Mi vitte el?", "blue") + `<p class="desc">A napi kártya kérdésének válaszai, ha a nap nem (vagy csak részben) ment a terv szerint. A heti kiértékelés végén a leggyakoribból készül a ha–akkor terv „Ha” javaslata. Egy átnevezett válasz a régi napokon is az új nevével látszik, ezért ha mást jelent, inkább újat vegyél fel.</p>
           <div class="stack tight">${tooks}</div>${add("tooks", "Új válasz")}`, "blue")}
-        ${card(eyebrow("Bevétel", "gold") + `<p class="desc">A havi bevétel ezekből a forrásokból adódik össze (Utak fül). Egy megszüntetett forrás ebben a hónapban beírt összege megmarad.</p>
+        ${card(eyebrow("Modulok", "green") + `<p class="desc">Külön ki- és bekapcsolható részek. Ami ki van kapcsolva, az sehol nem látszik, de az adata megmarad, és visszakapcsolva ott folytatódik, ahol abbamaradt.</p>
+          <div class="stack tight">${mods}</div>`, "green")}
+        ${!income ? "" : card(eyebrow("Bevétel", "gold") + `<p class="desc">A havi bevétel ezekből a forrásokból adódik össze (Utak fül). Egy megszüntetett forrás ebben a hónapban beírt összege megmarad.</p>
           <div class="stack tight">${sources || `<div class="empty">Nincs bevételi forrás.</div>`}</div>${add("incomeSources", "Új forrás")}
           <div class="kicker" style="margin-top:18px">Küszöbök (havi nettó)</div><div class="grid4">
             ${[["min", "Minimum"], ["midLow", "Köztes sáv alja"], ["midHigh", "Köztes sáv teteje"], ["big", "Nagy cél"]].map(([k, l]) =>
               `<label class="lbl">${l} (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="thresholds.${k}" value="${fmtThousands(T()[k])}" placeholder="0"></label>`).join("")}
           </div>`, "gold")}
-        ${card(eyebrow("Kapcsolatok", "purple") + `<p class="desc">Nem emberek, hanem irányok: milyen kapcsolat felé teszel lépéseket (pl. társ, üzlettárs, új barátok). A napi kártyán (vagy hetente az Egyensúly fülön) jelölöd, tettél-e valamit felé. Ha nincs egy sem, a kártya nem jelenik meg.</p>
+        ${!balance ? "" : card(eyebrow("Kapcsolatok", "purple") + `<p class="desc">Nem emberek, hanem irányok: milyen kapcsolat felé teszel lépéseket (pl. társ, üzlettárs, új barátok). A napi kártyán (vagy hetente az Egyensúly fülön) jelölöd, tettél-e valamit felé. Ha nincs egy sem, a kártya nem jelenik meg.</p>
           <div class="stack tight">${rels || `<div class="empty">Nincs követett kapcsolat.</div>`}</div>${add("relations", "Új kapcsolat")}`, "purple")}
         ${hidden ? card(eyebrow("Megszüntetett elemek", "gold") + `<p class="desc">A régi adatuk megvan, csak nem látszanak. Visszaállítva ugyanott folytatódnak.</p><div class="stack tight">${hidden}</div>`) : ""}
       </div>`;
@@ -1978,8 +2014,8 @@
         </div>`;
       }).join("");
       return `<div class="stack">
-        <div>${eyebrow("Teendő-kerék — mennyi van nyitva")}<div class="card wheel-card">${loadWheelSvg()}
-          <p class="wheel-note">Itt fordított a logika: minél kisebb a szelet, annál jobb. Három fokozat van: rendben, figyelj, sok. A nyitott tételek mennyiségéből adódik, és egy fokkal rosszabb, ha egy hete egyikhez sem nyúltál.</p></div></div>
+        ${!moduleOn("wheels") ? "" : `<div>${eyebrow("Teendő-kerék — mennyi van nyitva")}<div class="card wheel-card">${loadWheelSvg()}
+          <p class="wheel-note">Itt fordított a logika: minél kisebb a szelet, annál jobb. Három fokozat van: rendben, figyelj, sok. A nyitott tételek mennyiségéből adódik, és egy fokkal rosszabb, ha egy hete egyikhez sem nyúltál.</p></div></div>`}
         <p class="desc">A telefonos lista tételei, visszafejtve. Itt csak olvashatók — szerkeszteni a telefonon lehet. Élőben frissül.</p>
         <label class="chk"><input type="checkbox" data-act="toggleDone" ${jegyzetDone ? "checked" : ""}> Kész tételek mutatása</label>
         ${bad ? `<p class="bad">${bad} tételt nem sikerült visszafejteni.</p>` : ""}
@@ -2007,7 +2043,10 @@
       const D = derived();
       const bg = D.restToday ? ROLE_BG[restOf(D.restToday).role] : "";
       document.body.style.backgroundColor = bg;
-      $("#tabs").innerHTML = TABS.map((t) => `<button class="tab-btn${tab === t.k ? " active" : ""}" data-act="go" data-v="${t.k}">${icon(t.icon, "icon icon-sm")} ${t.label}</button>`).join("");
+      const tabs = TABS.filter((t) => !t.mod || moduleOn(t.mod));
+      if (!tabs.some((t) => t.k === tab)) tab = "overview"; // közben kikapcsolt modul füle
+      $("#tabs").style.setProperty("--cols", Math.ceil(tabs.length / 2));
+      $("#tabs").innerHTML = tabs.map((t) => `<button class="tab-btn${tab === t.k ? " active" : ""}" data-act="go" data-v="${t.k}">${icon(t.icon, "icon icon-sm")} ${t.label}</button>`).join("");
       { const tb = $("#tabs"), a = tb.querySelector(".active"); // telefonon az aktív fül legyen látható
         if (a && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = a.offsetLeft - (tb.clientWidth - a.offsetWidth) / 2; }
       $("#view").innerHTML = VIEWS[tab](D);
@@ -2088,6 +2127,10 @@
     let ok = true;
     mutate((s) => {
       if (!s.setup) s.setup = { v: 2, ...clone(NEUTRAL_SETUP), doneAt: null };
+      if (!s.setup.modules && !s.setup.doneAt) { // a régi, 7 lépéses bevezetésnél félbehagyott fiók: ő is új
+        s.setup.step = obStep();
+        s.setup.modules = { ...NEUTRAL_SETUP.modules };
+      }
       if (!s.setup.rests) s.setup.rests = clone(DEFAULT_RESTS); // a napi állapotok az első módosításkor kerülnek a fiók adatába
       if (!s.setup.tooks) s.setup.tooks = clone(DEFAULT_TOOKS); // ugyanígy a „Mi vitte el?” válaszai
       ok = fn(s.setup, s) !== false;
@@ -2095,13 +2138,21 @@
     mirrorSched();
     return ok;
   }
+  // Egy modul ki-be kapcsolása. Meglévő fióknál az első kapcsoláskor kerül be a mező (addig a hiánya = minden be).
+  function setModule(k, on) {
+    const m = MODULES.find(([x]) => x === k);
+    if (!m) return render();
+    const now = Object.fromEntries(MODULES.map(([x]) => [x, moduleOn(x)]));
+    editSetup((su) => { su.modules = { ...now, [k]: !!on }; });
+    flash(on ? m[3] : `Kikapcsolva: ${m[1]}. Az adatai megmaradnak.`, 4000);
+  }
   const visibleOf = (st, list) => st[list].filter((x) => !x.hidden);
   const isRoutine = (x) => areaKind(x) === "routine";
   const wheelCount = (st) => st.areas.filter((x) => !x.hidden && isRoutine(x)).length;
   function setupAdd(list) {
     const st = SETUP();
     if (visibleOf(st, list).length >= SETUP_MAX[list]) return flash(`Legfeljebb ${SETUP_MAX[list]} lehet.`);
-    if (list === "areas" && wheelCount(st) >= SETUP_MAX.wheel) return flash(`Az élet-kerékre legfeljebb ${SETUP_MAX.wheel} terület fér. Egy meglévőt állíts „nyitva tartott”-ra vagy „csak gyűjt”-re, vagy szüntesd meg.`, 5000);
+    if (list === "areas" && wheelCount(st) >= SETUP_MAX.wheel) return flash(`Heti céllal legfeljebb ${SETUP_MAX.wheel} terület lehet. Egy meglévőt állíts „nyitva tartott”-ra vagy „csak gyűjt”-re, vagy szüntesd meg.`, 5000);
     const id = newId();
     const used = new Set(visibleOf(st, list).map((x) => x.color));
     const color = (COLORS.find(([c]) => !used.has(c)) || COLORS[0])[0];
@@ -2130,7 +2181,7 @@
     const st = SETUP(), x = st[list].find((y) => y.id === id);
     if (!x) return;
     if (visibleOf(st, list).length >= SETUP_MAX[list]) return flash(`Legfeljebb ${SETUP_MAX[list]} lehet: előbb szüntess meg egy másikat.`, 4000);
-    if (list === "areas" && isRoutine(x) && wheelCount(st) >= SETUP_MAX.wheel) return flash(`Az élet-kerékre legfeljebb ${SETUP_MAX.wheel} terület fér.`, 4000);
+    if (list === "areas" && isRoutine(x) && wheelCount(st) >= SETUP_MAX.wheel) return flash(`Heti céllal legfeljebb ${SETUP_MAX.wheel} terület lehet.`, 4000);
     editSetup((su) => {
       const y = su[list].find((z) => z.id === id);
       delete y.hidden;
@@ -2176,24 +2227,30 @@
   function setAreaKind(id, kind) {
     const st = SETUP(), x = st.areas.find((y) => y.id === id);
     if (!x || areaKind(x) === kind || !AREA_KINDS.some(([v]) => v === kind)) return render();
-    if (kind === "routine" && wheelCount(st) >= SETUP_MAX.wheel) { flash(`Az élet-kerékre legfeljebb ${SETUP_MAX.wheel} terület fér.`, 4000); return render(); }
+    if (kind === "routine" && wheelCount(st) >= SETUP_MAX.wheel) { flash(`Heti céllal legfeljebb ${SETUP_MAX.wheel} terület lehet.`, 4000); return render(); }
     if (isRoutine(x) && wheelCount(st) <= 1) { flash("Legalább egy rutin terület kell (heti céllal).", 4000); return render(); }
     editSetup((su, s) => applyKind(s, su.areas.find((y) => y.id === id), kind));
   }
   // ---------- bevezetés (új fiók, amíg setup.doneAt üres) ----------
-  // A fülek helyett 7 lépés. A válaszok azonnal a fiók adatába kerülnek (setup, heti terv), a lépés
+  // A fülek helyett 5 lépés. A válaszok azonnal a fiók adatába kerülnek (setup, heti terv), a lépés
   // száma is (setup.step), így félbehagyva ott folytatódik, ahol abbamaradt. Egyszerű marad: a
-  // területeknél csak név, heti cél és „társas”; a többi jelölő és a színek a Személyre szabás fülön.
-  const OB_STEPS = 7;
-  const OB_LIMIT = { blocks: [2, 5], areas: [3, 8], incomeSources: [0, 3], relations: [0, 2] };
-  const OB_AUTO = "ob-heti-tervezes"; // a 6. lépés jelölője: vasárnap reggel „Heti tervezés” a telefonon
+  // területeknél csak név, heti cél, „miért” és „társas”; a többi jelölő és a színek a Személyre szabás
+  // fülön. A bevétel és a kapcsolatok a modul bekapcsolásakor, ugyanott állíthatók be.
+  const OB_STEPS = 5;
+  const OB_LIMIT = { blocks: [2, 5], areas: [2, 4] };
+  const OB_OLD_STEP = { 4: 4, 5: 4, 6: 4, 7: 5 }; // a régi, 7 lépéses bevezetés lépései (akkor még nem volt modules)
+  const OB_AUTO = "ob-heti-tervezes"; // a 4. lépés jelölője: vasárnap reggel „Heti tervezés” a telefonon
   const needsOnboarding = () => !!state && (!state.setup || !state.setup.doneAt);
-  const obStep = () => Math.min(OB_STEPS, Math.max(1, Number(state.setup && state.setup.step) || 1));
+  function obStep() {
+    const su = state.setup, n = Number(su && su.step) || 1;
+    return Math.min(OB_STEPS, Math.max(1, su && !su.modules ? OB_OLD_STEP[n] || n : n));
+  }
 
   function onboardHtml() {
     const step = obStep(), S = SETUP(), p = planFor(todayStr());
     const vis = (list) => S[list].filter((x) => !x.hidden);
-    const del = (list, x) => vis(list).length > OB_LIMIT[list][0]
+    // A területek üresen indulnak, ezért ott mindegyik törölhető; a darabszámot a „Tovább” ellenőrzi.
+    const del = (list, x) => list === "areas" || vis(list).length > OB_LIMIT[list][0]
       ? `<button class="icon-btn" data-act="obDel" data-list="${list}" data-id="${esc(x.id)}" aria-label="Törlés">${icon("trash", "icon icon-sm")}</button>` : `<span></span>`;
     const name = (list, x, ph) => `<input class="field-input" maxlength="40" data-ob="${list}|${esc(x.id)}|label" value="${esc(x.label)}" placeholder="${esc(ph)}" aria-label="Név">`;
     const add = (list, l) => vis(list).length < OB_LIMIT[list][1] ? `<button class="link" data-act="obAdd" data-list="${list}" style="margin-top:10px">+ ${l}</button>` : "";
@@ -2202,35 +2259,25 @@
     if (step === 1) body = box("Üdv a Hídban", "", `<div class="ob-text">
         <p>A Híd két felület, egy közös, titkosított adattal:</p>
         <ul><li><b>A telefon</b> a gyors rögzítésre való: teendők ágak szerint, és a napi kártya a nap végén.</li>
-          <li><b>Ez a gép</b> (Kiértékelő) a kiértékelésre: hová ment az időd, merre haladsz, és minden vasárnap egy heti összefoglaló.</li></ul>
+          <li><b>Ez a gép</b> (Kiértékelő) a kiértékelésre: hová ment az időd, merre haladsz. Minden vasárnap megnyílik a heti kiértékelés: néhány kérdés, és a végén egy rövid <b>zárólépés</b>, ahol a következő hétre választhatsz egy fókuszt és egy „ha–akkor” tervet.</li></ul>
         <p><b>A bemenetet méri, nem a végeredményt:</b> azt, hogy tettél-e valamit az irányodba, nem azt, hogy elérted-e már.</p>
         <p><b>Nincs határidő és nincs lemaradás.</b> A terv hetente átírható, egyes dolgok csak nyitva vannak tartva.</p>
         <p><b>Ötletparkoló:</b> ha közben új irány jut eszedbe, ott rögzíted, és nem kell azonnal belevágnod.</p>
+        <p><b>Egyszerűen indul.</b> Négy további rész van, egyelőre kikapcsolva: Ki vagyok, Bevétel, Egyensúly, Kerekek. Ezeket te kapcsolod be, amikor szeretnéd (érdemes 4–8 hetet várni vele): Személyre szabás fül → Modulok.</p>
         <p class="small">A következő lépésekben beállítod a saját neveidet. Mindent később is átírhatsz a Személyre szabás fülön, és ha félbehagyod, legközelebb innen folytatod.</p></div>`);
     if (step === 2) body = box("Ágak a telefonon", "A telefonos jegyzet blokkjai: ezekbe rögzíted a teendőidet, nem egy lapos listába. Kettő–öt ág. Példák: Munka, Vállalkozás, Otthon, Család, Tanulás, Bevásárlás.",
       `<div class="stack tight">${vis("blocks").map((x) => `<div class="ob-row">${name("blocks", x, "az ág neve")}${del("blocks", x)}</div>`).join("")}</div>${add("blocks", "Új ág")}`);
-    if (step === 3) body = box("Területek, amikre időt fordítasz", "A napi kártyán jelölöd, mire ment érdemi idő. A heti cél: egy héten hány napon jusson rá idő. Három–nyolc terület. Példák: Sport, Nyelvtanulás, Pihenés, Kreatív munka, Barátok.",
-      `<div class="stack tight">${vis("areas").map((x) => `<div class="ob-row ob-area">${name("areas", x, "a terület neve")}
-          <label class="set-target"><input type="number" min="0" max="7" class="field-input font-data" data-ob="areas|${esc(x.id)}|target" value="${Number(x.target) || 0}" aria-label="Heti cél (nap)"><span>nap / hét</span></label>
-          <button class="opt${x.social ? " on" : ""}" data-act="obSocial" data-id="${esc(x.id)}" aria-pressed="${!!x.social}" style="--c:var(--c-purple)">társas</button>${del("areas", x)}</div>`).join("")}</div>${add("areas", "Új terület")}
+    if (step === 3) body = box("Területek, amikre időt fordítasz", "A napi kártyán jelölöd, mire ment érdemi idő. A heti cél: egy héten hány napon jusson rá idő. Kettő–négy terület, később bővítheted. Példák: Sport, Nyelvtanulás, Pihenés, Kreatív munka, Barátok.",
+      `<div class="stack tight">${!vis("areas").length ? `<div class="empty">Még nincs terület. Vedd fel az elsőt.</div>` : vis("areas").map((x) => `<div class="ob-row ob-area">${name("areas", x, "a terület neve")}
+          <label class="set-target"><input type="number" min="1" max="7" class="field-input font-data" data-ob="areas|${esc(x.id)}|target" value="${Number(x.target) || 0}" aria-label="Heti cél (nap)"><span>nap / hét</span></label>
+          <button class="opt${x.social ? " on" : ""}" data-act="obSocial" data-id="${esc(x.id)}" aria-pressed="${!!x.social}" style="--c:var(--c-purple)">társas</button>
+          <input class="field-input ob-why" maxlength="160" data-ob="areas|${esc(x.id)}|why" value="${esc(x.why || "")}" placeholder="Miért fontos neked? (nem kötelező)" aria-label="Miért fontos">${del("areas", x)}</div>`).join("")}</div>${add("areas", "Új terület")}
         <p class="small ob-note"><b>Társas:</b> ennél a területnél a heti tervben megadhatod a társas napjaidat, és a heti anyag külön számolja, hány alkalom volt (terven kívül is). Egy terület lehet társas, vagy egy sem.</p>`);
     if (step === 4) {
-      const src = vis("incomeSources");
-      body = box("Bevétel", "Ha követed a havi bevételed, add meg, miből jön össze (legfeljebb három forrás). Ha nem követed, töröld a forrást: akkor nincs bevételi rész.",
-        `<div class="stack tight">${src.map((x) => `<div class="ob-row">${name("incomeSources", x, "pl. Fizetés")}${del("incomeSources", x)}</div>`).join("") || `<div class="empty">Nincs bevételi forrás: a bevételt az app nem követi.</div>`}</div>${add("incomeSources", "Új forrás")}
-        ${src.length ? `<div class="kicker" style="margin-top:22px">Küszöbök (havi nettó, nem kötelező)</div>
-          <p class="small" style="margin:0">Az Áttekintésben egy sáv mutatja, hol tartasz hozzájuk képest. Üresen is hagyhatod.</p><div class="grid4">
-          ${[["min", "Minimum"], ["midLow", "Köztes sáv alja"], ["midHigh", "Köztes sáv teteje"], ["big", "Nagy cél"]].map(([k, l]) =>
-            `<label class="lbl">${l} (Ft)<input type="text" inputmode="numeric" class="field-input font-data" data-money="thresholds.${k}" value="${fmtThousands(T()[k])}" placeholder="0"></label>`).join("")}</div>` : ""}`);
-    }
-    if (step === 5) body = box("Kapcsolatok", "Nem emberek, hanem irányok: milyen kapcsolat felé teszel lépéseket (pl. társ, üzlettárs, új barátok). Hetente jelölöd, tettél-e valamit felé. Nem a végeredményt méri (lett-e), hanem azt, hogy tettél-e valamit, ami jó közegbe visz. Legfeljebb kettő, és lehet egy sem.",
-      `<div class="stack tight">${vis("relations").map((x) => `<div class="ob-row ob-rel">${name("relations", x, "pl. Új barátok")}
-          <input class="field-input" maxlength="120" data-ob="relations|${esc(x.id)}|desc" value="${esc(x.desc || "")}" placeholder="pl. tettem valamit, ami új emberek közé visz" aria-label="Leírás">${del("relations", x)}</div>`).join("") || `<div class="empty">Nincs követett kapcsolat.</div>`}</div>${add("relations", "Új kapcsolat")}`);
-    if (step === 6) {
       const sa = socialArea(), auto = state.autoItems.find((a) => a.id === OB_AUTO);
       const blockOpts = blocksList().map((b) => `<option value="${esc(b.k)}"${auto && auto.block === b.k ? " selected" : ""}>${esc(b.label)}</option>`).join("");
       body = box("A heted", "Ez a heti vázad: a hét mind a hét napjára írd be, mire szánod (nem csak az estéket). Lehet „pihenő” is. Minden hét ebből indul, és a Heti fülön hetente átírható; a napi kártyán ehhez méred, terv szerint ment-e a nap.",
-        `<div class="stack tight">${Object.entries(WEEKDAYS).map(([n, l]) => `<div class="ob-row ob-day"><span class="ob-dl">${l}</span>
+        `${isoDow(todayStr()) === 7 ? `<p class="small ob-note" style="margin:0 0 14px">Ma vasárnap van: ha ma végigviszed, az első terved 8 napos, a mai nap és a teljes következő hét.</p>` : ""}<div class="stack tight">${Object.entries(WEEKDAYS).map(([n, l]) => `<div class="ob-row ob-day"><span class="ob-dl">${l}</span>
             <input class="field-input" maxlength="80" data-ob-day="${n}" value="${esc(p.days[n] || "")}" placeholder="mire szánod ezt a napot?" aria-label="${l}">
             <button class="opt" data-act="obRest" data-v="${n}">pihenő</button></div>`).join("")}</div>
         ${sa ? `<div class="kicker" style="margin-top:22px">Tervezett társas napok (${esc(sa.label)})</div><div class="opts">${Object.entries(WEEKDAYS).map(([n, l]) => `<button class="opt${p.socialDays.includes(+n) ? " on" : ""}" data-act="obSocialDay" data-v="${n}" style="--c:var(--c-purple)">${l}</button>`).join("")}</div>` : ""}
@@ -2238,7 +2285,7 @@
         <label class="chk"><input type="checkbox" data-act="obAuto"${auto ? " checked" : ""}> Vasárnap reggel 8-kor kerüljön egy „Heti tervezés” tétel a telefonra</label>
         ${auto ? `<label class="lbl" style="margin-top:8px;max-width:260px">Melyik ágba?<select class="field-input" data-ob-auto>${blockOpts}</select></label>` : ""}`);
     }
-    if (step === 7) {
+    if (step === 5) {
       body = box("A telefon párosítása", "A telefon a saját, külön lista-kulcsával olvassa az ágaidat, a heti tervedet és a vásárlási listát; a többi adatodat csak ez a gép nyitja. Ezt egyszer kell beállítani.",
         `<ol class="ob-text ob-ol">
           <li>Itt lent kapcsold be: megjelenik egy QR-kód.</li>
@@ -2261,7 +2308,7 @@
     const fresh = !state.setup;
     editSetup((su, s) => {
       su.step = step;
-      // Az első lépés után: a „Heti tervezés” tétel alapból be van kapcsolva (a 6. lépésben kikapcsolható).
+      // Az első lépés után: a „Heti tervezés” tétel alapból be van kapcsolva (a 4. lépésben kikapcsolható).
       if (fresh && !s.autoItems.some((a) => a.id === OB_AUTO)) s.autoItems.push({ id: OB_AUTO, block: su.blocks[0].id, text: "Heti tervezés", dow: 7, hour: 8 });
     });
     window.scrollTo(0, 0);
@@ -2270,13 +2317,11 @@
   function obCheck(step) {
     const S = SETUP(), vis = (list) => S[list].filter((x) => !x.hidden);
     const unnamed = (list) => vis(list).some((x) => !String(x.label || "").trim());
-    const need = { 2: ["blocks", "minden ágnak"], 3: ["areas", "minden területnek"], 4: ["incomeSources", "minden forrásnak"], 5: ["relations", "minden kapcsolatnak"] }[step];
+    const need = { 2: ["blocks", "minden ágnak"], 3: ["areas", "minden területnek"] }[step];
+    if (step === 3 && vis("areas").length < OB_LIMIT.areas[0]) { flash("Legalább két területet vegyél fel.", 4000); return false; }
     if (need && unnamed(need[0])) { flash(`Adj nevet ${need[1]}, vagy töröld az üreset.`, 4000); return false; }
-    if (step === 4 && vis("incomeSources").length) {
-      const t = T(), v = [t.min, t.midLow, t.midHigh, t.big].map((x) => Number(x) || 0);
-      if (v.some((x) => x) && (v.some((x) => !x) || v.some((x, i) => i && x < v[i - 1]))) { flash("A küszöböket vagy mind a négyet add meg, növekvő sorrendben, vagy hagyd mind üresen.", 5000); return false; }
-    }
-    if (step === 6) {
+    if (step === 3 && vis("areas").some((x) => !(Number(x.target) >= 1))) { flash("Adj minden területnek heti célt (1–7 nap).", 4000); return false; }
+    if (step === 4) {
       const days = planFor(todayStr()).days, empty = Object.keys(WEEKDAYS).filter((n) => !String(days[n] || "").trim());
       if (empty.length) { flash(`Mind a hét napot töltsd ki (lehet „pihenő” is). Hiányzik: ${empty.map((n) => WEEKDAYS[n].toLowerCase()).join(", ")}.`, 5000); return false; }
     }
@@ -2290,30 +2335,33 @@
     editSetup((su) => {
       if (list === "blocks") su.blocks.push({ id, label: "", color });
       if (list === "areas") su.areas.push({ id, label: "", color, target: 1 });
-      if (list === "incomeSources") su.incomeSources.push({ id, label: "" });
-      if (list === "relations") su.relations.push({ id, label: "", desc: "" });
     });
     const n = $(`[data-ob="${list}|${id}|label"]`); if (n) n.focus();
   }
   // A bevezetésben a törlés valódi: ezekhez még nem tartozik adat.
   function obDel(list, id) {
-    if (SETUP()[list].filter((x) => !x.hidden).length <= OB_LIMIT[list][0]) return;
+    if (list !== "areas" && SETUP()[list].filter((x) => !x.hidden).length <= OB_LIMIT[list][0]) return;
     editSetup((su) => { su[list] = su[list].filter((x) => x.id !== id); });
   }
-  // Kész: a heti célok a területekből, a követés mától indul (ha még nincs adat), és az Áttekintés nyílik.
+  // Kész: a heti célok a területekből, a követés mától indul (vagy az első napi kártyától, ha a párosított
+  // telefonon már van), és az Áttekintés nyílik. Akinek már van heti anyaga, annál a követés nem változik.
   function obDone() {
     mutate((s) => {
       const su = s.setup, bl = su.blocks.filter((b) => !b.hidden);
-      const fresh = !Object.keys(s.checkins).length && !phoneDays.size;
+      const fresh = !Object.keys(s.reports).length, today = todayStr();
       const plans = plansFrom(s, weekKey()), p = plans[0];
       p.targets = Object.fromEntries(su.areas.filter((a) => !a.hidden && isRoutine(a)).map((a) => [a.id, Math.max(0, Math.min(7, Math.round(Number(a.target) || 0)))]));
       plans.slice(1).forEach((x) => { x.targets = { ...p.targets }; });
       if (fresh) {
-        s.trackingStart = todayStr();
-        s.relationships.startDate = todayStr();
-        s.reports = {}; s.reportSeen = null;
-        s.plans = [{ ...p, from: weekKey() }];
+        const start = [...new Set([...Object.keys(s.checkins), ...phoneDays.keys()])].filter((d) => d <= today && isFilled(checkin(d))).sort()[0] || today;
+        const monday = weekKey(parseDay(start));
+        s.trackingStart = start;
+        s.relationships.startDate = start;
+        s.reportSeen = null;
+        s.firstWeek = start > monday ? monday : null; // csonka első hét
+        s.plans = [{ ...p, from: monday }];
       }
+      if (!su.modules) su.modules = { ...NEUTRAL_SETUP.modules }; // hiányzó mező = meglévő fiók lenne
       if (!bl.some((b) => b.watch)) bl[0].watch = true; // legalább egy ág látsszon az Áttekintésben
       s.autoItems.forEach((a) => { if (!bl.some((b) => b.id === a.block)) a.block = bl[0].id; });
       s.income = Object.fromEntries(Object.entries(s.income).filter(([k]) => su.incomeSources.some((x) => x.id === k)));
@@ -2323,7 +2371,7 @@
     mirrorSched();
     tab = "overview"; try { localStorage.setItem(TAB_KEY, tab); } catch {}
     render(); window.scrollTo(0, 0);
-    flash("Kész. Mindent átírhatsz a Személyre szabás fülön.", 4000);
+    flash(firstPlanToday() ? "Kész. Az első terved a mai nappal együtt a következő hét végéig szól (Heti fül)." : "Kész. Mindent átírhatsz a Személyre szabás fülön.", 5000);
   }
 
   document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("plan-ed") && e.target.isConnected) { if (e.target.classList.contains("quarter")) quarterOpen = e.target.open; else planOpen = e.target.open; }
@@ -2348,7 +2396,8 @@
       case "toBlock": { const n = document.getElementById("blk-" + v); if (n) n.scrollIntoView({ behavior: "smooth", block: "start" }); break; }
       case "planSocial": editPlan((p) => { const n = Number(v); p.socialDays = p.socialDays.includes(n) ? p.socialDays.filter((x) => x !== n) : [...p.socialDays, n].sort(); }); break;
       case "print": window.print(); break;
-      case "wpWeek": schedWeek = addDays(schedWeek || weekKey(), Number(v)); render(); break;
+      case "module": setModule(v, b.checked); break;
+      case "wpWeek": schedWeek = addDays(shownWeek(), Number(v)); render(); break;
       case "offDay": mutate((s) => {
         if (s.offDays[v]) delete s.offDays[v]; else s.offDays[v] = true;
         refreshClosed(weekKey(parseDay(v))); // lezárt hétnél utólag is, hogy a kiesés benne legyen
@@ -2363,9 +2412,9 @@
       case "closeCue": { const a = areasList().find((x) => x.k === v); if (a) setClosing(b.dataset.w, { ifText: a.cue.trim() }); break; }
       case "closeWeek": closeWeek(b.dataset.w); break;
       case "wpReset": {
-        const w = schedWeek || weekKey();
-        if (confirm(`Visszaállítod ezt a hetet (${weekRange(w)}) az alapvázra? A beírt Blokkok és Kimenetek törlődnek.`)) {
-          mutate((s) => { delete s.weekPlans[w]; }); mirrorSched();
+        const weeks = shownWeeks();
+        if (confirm(`Visszaállítod ezt a hetet (${weekRange(weeks.at(-1))}${weeks.length > 1 ? ", és a mai napot" : ""}) az alapvázra? A beírt Blokkok és Kimenetek törlődnek.`)) {
+          mutate((s) => { weeks.forEach((w) => { delete s.weekPlans[w]; }); }); mirrorSched();
         }
         break;
       }
@@ -2429,7 +2478,7 @@
       editSetup((su) => {
         const x = su[list].find((y) => y.id === sid);
         if (!x) return;
-        x[f] = f === "target" ? Math.max(0, Math.min(7, Math.round(Number(t.value) || 0))) : String(t.value).slice(0, f === "desc" ? 120 : 40);
+        x[f] = f === "target" ? Math.max(0, Math.min(7, Math.round(Number(t.value) || 0))) : String(t.value).slice(0, f === "why" ? 160 : 40);
       }, false);
     } else if (t.dataset.obDay) {
       editPlan((p) => { p.days = { ...p.days, [t.dataset.obDay]: String(t.value).slice(0, 80) }; }, false);
@@ -2613,6 +2662,9 @@
     window.__hidDemoState = () => state; // csak a helyi demóban, ellenőrzéshez
     show("app");
     $("#today").textContent = fmtDate(todayStr());
+    window.__hidDemoSched = schedDoc;
+    window.__hidDemoConfig = configDoc;
+    window.__hidDemoNoReport = noReportField;
     setSaveStatus("Demó (új fiók): nincs mentés");
     render();
     return;
@@ -2680,6 +2732,7 @@
     prepareState();
     window.__hidDemoState = () => state; // csak a helyi demóban, ellenőrzéshez
     window.__hidDemoTask = quarterTask;
+    window.__hidDemoConfig = configDoc;
     window.__hidDemoSched = schedDoc;
     state.closings[weekKey()] = { focus: "sport", ifText: "túlóra után érek haza", thenText: "átöltözöm, és tíz percet mozgok" };
     state.plans[0].days = { 1: "Munka", 2: "Edzés + zene", 3: "Tanulás", 4: "Edzés + zene", 5: "Szabad", 6: "Munka / tanulás", 7: "Pihenés" };

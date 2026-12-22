@@ -154,7 +154,9 @@ const Napi = (() => {
     if (!el) return;
     const dow = new Date().getDay();
     const sunday = dow === 0 ? today() : dow === 1 ? yesterday() : null; // vasárnap reggeltől hétfő estig nyitva
-    const show = sunday && read(HIDE, null) !== sunday;
+    // Új fiók, ami vasárnap indult: arról az egy napról nem készül kiértékelés.
+    const none = typeof HetiTerv !== "undefined" && HetiTerv.noReport() === sunday;
+    const show = sunday && !none && read(HIDE, null) !== sunday;
     el.innerHTML = show
       ? `<div class="heti"><span>Nyitva a heti kiértékelés.</span><a href="kiertekelo/">Megnyitás</a><button data-napi-hide="${sunday}" aria-label="Elrejtés">×</button></div>`
       : "";

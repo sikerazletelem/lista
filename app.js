@@ -87,7 +87,7 @@ let sectionsSig = null;
 function onConfig() {
   const sig = JSON.stringify([readSections(), typeof HetiTerv !== "undefined" && HetiTerv.paired()]);
   if (sig !== sectionsSig) { sectionsSig = sig; shell(); renderAll(); }
-  if (typeof Napi !== "undefined") Napi.render();
+  if (typeof Napi !== "undefined") { Napi.render(); Napi.heti(); }
 }
 
 // Módosítás: memória + IndexedDB + (ha lehet) felhő. A syncPush hívás a szinkron csatlakozási helye.
