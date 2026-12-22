@@ -3,7 +3,7 @@
 // A Kiértékelő (laptop) írja a users/{uid}/sched dokumentumokat a vásárlási listáéval azonos
 // lista-kulccsal titkosítva: {hétfő} = { week, rows: [7 × { blokk, kimenet }], ifthen } (ifthen: a hét ha–akkor terve, kész mondat, vagy üres),
 // vaz = { vaz, note, auto } (auto: az automatikus heti tételek, app.js),
-// config = { blocks[{id, label, color, hidden}], areas[{id, label, kind, social, hidden}], relations[{id, label, hidden}], rests[{id, label, hidden}] } (a fiók nevei:
+// config = { blocks[{id, label, color, hidden}], areas[{id, label, kind, social, hidden}], relations[{id, label, hidden}], rests[{id, label, hidden}], tooks[{id, label, hidden}] } (a fiók nevei:
 // ebből rajzol az app.js és a napi.js; az utoljára kapott marad meg, offline is).
 // Itt csak olvassuk. A kulcsot a vasarlas.js adja át (setKey), a fő kulcs nem kerül a telefonra.
 // Offline is látszik: a legutóbb látott terv a localStorage-ban marad.
@@ -107,8 +107,8 @@ const HetiTerv = (() => {
     const c = read().config;
     if (!c || !Array.isArray(c.blocks) || !Array.isArray(c.areas)) return null;
     const ok = (x) => x && typeof x.id === "string" && x.id && typeof x.label === "string";
-    // rests: a napi állapotok (2026-12-21 óta jön; régebbi config-ban nincs, akkor null)
-    return { blocks: c.blocks.filter(ok), areas: c.areas.filter(ok), relations: Array.isArray(c.relations) ? c.relations.filter(ok) : [], rests: Array.isArray(c.rests) ? c.rests.filter(ok) : null };
+    // rests: a napi állapotok (2026-12-21 óta jön; régebbi config-ban nincs, akkor null); tooks: a „Mi vitte el?” válaszai (2026-12-22 óta)
+    return { blocks: c.blocks.filter(ok), areas: c.areas.filter(ok), relations: Array.isArray(c.relations) ? c.relations.filter(ok) : [], rests: Array.isArray(c.rests) ? c.rests.filter(ok) : null, tooks: Array.isArray(c.tooks) ? c.tooks.filter(ok) : null };
   }
   const paired = () => !!key;
 

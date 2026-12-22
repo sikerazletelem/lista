@@ -11,7 +11,13 @@
 const Napi = (() => {
   const KEY = "hid-napi", PENDING = "hid-napi-pending", HIDE = "hid-napi-heti-rejtve", KEEP_DAYS = 14;
   const PLAN = [["igen", "igen"], ["reszben", "részben"], ["nem", "nem"]];
-  const TOOK = [["tarsas", "társas"], ["faradtsag", "fáradtság"], ["tuloras", "túlóra"], ["egyeb", "egyéb"]];
+  // A „Mi vitte el?” válaszai fiókonként a Kiértékelőből jönnek (sched/config tooks); addig ez a négy.
+  const TOOK = [["tarsas", "társasidő"], ["faradtsag", "fáradtság"], ["tuloras", "túlóra"], ["egyeb", "egyéb"]];
+  const tookConf = () => {
+    const c = typeof HetiTerv !== "undefined" ? HetiTerv.config() : null;
+    const t = c && c.tooks ? c.tooks.filter((x) => !x.hidden && x.label.trim()) : [];
+    return t.length ? t.map((x) => [esc(x.id), esc(x.label)]) : TOOK;
+  };
   const ENERGY = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]];
   // A területek nevei fiókonként a Kiértékelőből jönnek (hetiterv.js, sched/config). Amíg nincsenek
   // meg, a „Rutinok” és a „Nyitott irányok” kimarad. kind: open = nyitva tartott (nyitott irány), a többi
@@ -176,7 +182,7 @@ const Napi = (() => {
             `<button class="${yest === y ? "on" : ""}" data-napi-day="${y ? 1 : 0}">${l} · ${short(dd)}</button>`).join("")}</div></div>
         <div class="napi-b">
           ${q("Ment a terv szerint a nap?", opts("plan", PLAN, one("plan")))}
-          ${miss ? q("Mi vitte el?", opts("took", TOOK, many("took"))) : ""}
+          ${miss ? q("Mi vitte el?", opts("took", tookConf(), many("took"))) : ""}
           ${q("Energia ma <span>(1 = kimerült, 5 = tele)</span>", opts("energy", ENERGY, (v) => e.energy === v))}
           ${routines.length ? q("Rutinok <span>(amire érdemi idő ment)</span>", group("areas", routines)) : ""}
           ${open.length || rels.length ? q("Nyitott irányok <span>(ami felé tettél valamit)</span>", `<div class="opts-pair">${group("areas", open)}${group("steps", rels)}</div>`) : ""}

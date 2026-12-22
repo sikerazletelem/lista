@@ -137,6 +137,9 @@ svg.icon-sm { width: 13px; height: 13px; }
 .wheel .wedge { cursor: pointer; }
 .wheel .wedge path { fill-opacity: .9; transition: fill-opacity .15s; }
 .wheel .wedge:hover path { fill-opacity: 1; }
+/* a terv fölötti rész (100–150%): halvány bónusz sáv, a rendes szeletnél halványabb */
+.wheel .wedge path.bonus { fill-opacity: .4; stroke-opacity: .4; stroke-width: 1.2; }
+.wheel .wedge:hover path.bonus { fill-opacity: .6; }
 .wheel .wl { font-size: 17px; font-weight: 500; fill: var(--ink); }
 .wheel .ws { font-size: 15px; }
 .wheel .wedge.focus .wl { font-weight: 700; }
@@ -343,6 +346,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .look-ans .opt:disabled { cursor: default; }
 .look-more { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .look-more summary { cursor: pointer; }
+.counts .r-kv { margin-top: 8px; }
+.wheel-card .counts { margin: 0 12px 10px; text-align: center; }
+.wheel-card .counts .r-kv { justify-content: center; }
+.r-kv .lv { margin-left: 4px; }
 .r-counts { grid-column: 2 / -1; margin-top: -4px; }
 .qr-goal { margin-bottom: 14px; font-size: 13.5px; line-height: 1.5; white-space: pre-line; }
 .qr-goal .kicker { margin-bottom: 2px; }
@@ -400,6 +407,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   .r-sec { break-inside: avoid; }
   .look-ans .opt:not(.on) { display: none; }
   .print-only { display: block; }
+  .lv { color: var(--ink) !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -417,6 +425,7 @@ details.thr summary { cursor: pointer; }
 .set-row { display: grid; grid-template-columns: auto minmax(0, 1.6fr) minmax(110px, 1fr) auto auto; gap: 8px; align-items: center; }
 .set-row .field-input { margin: 0; padding: 9px 10px; }
 .set-row.set-area { grid-template-columns: auto minmax(0, 1.6fr) minmax(110px, 1fr) 128px auto; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.set-row.set-took { grid-template-columns: auto minmax(0, 1fr) auto; }
 .set-row.set-simple { grid-template-columns: minmax(0, 1fr) auto; }
 .set-row.set-rel { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
 .set-move { display: flex; flex-direction: column; }
@@ -430,6 +439,7 @@ details.thr summary { cursor: pointer; }
   .set-row > .chk { grid-column: 2; }
   .set-row.set-area > .set-target, .set-row.set-area > .small { grid-column: 2; }
   .set-row > .icon-btn { justify-self: end; }
+  .set-row.set-took { grid-template-columns: auto minmax(0, 1fr) auto; }
   .set-row.set-rel { grid-template-columns: minmax(0, 1fr) auto; }
   .set-row.set-rel .field-input:nth-of-type(2) { grid-column: 1 / -1; grid-row: 2; }
   .set-flags, .set-more { grid-column: 1 / -1; }

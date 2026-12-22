@@ -58,7 +58,7 @@
     legacyMovedAt: null,    // mikor került át a fenti tartalom a kódból ebbe a fiókba (egyszeri)
     // --- saját nevek (2026-11-28, 0. c) 1. lépés) ---
     // setup = { blocks[{id, label, color}], areas[{id, label, color, target, social}],
-    //           incomeSources[{id, label}], relations[{id, label, desc}], doneAt, step }
+    //           incomeSources[{id, label}], relations[{id, label, desc}], rests[…], tooks[{id, label}], doneAt, step }
     // doneAt = a bevezetés kész (amíg üres, a fülek helyett a bevezetés látszik); step = a bevezetés
     // lépése, ahol abbamaradt (2–7; az 1. lépésnél még nincs setup).
     // setupSeedAt = egyszeri jelző (a meglévő fiókba 2026-11-28-án került a setup). Új fióknál a
@@ -109,7 +109,13 @@
     ],
     incomeSources: [{ id: "fo", label: "Bevétel" }],
     relations: [],
+    tooks: [{ id: "tarsas", label: "társasidő" }, { id: "faradtsag", label: "fáradtság" }, { id: "munka", label: "munka" }, { id: "egyeb", label: "egyéb" }],
   };
+  // A „Mi vitte el?” válaszai (2026-12-22), fiókonként átírhatók (setup.tooks). Ez a meglévő fiókoké, amíg
+  // nincs a fiók adatában; az új fiók a NEUTRAL_SETUP négy válaszával indul.
+  const DEFAULT_TOOKS = [{ id: "tarsas", label: "társasidő" }, { id: "faradtsag", label: "fáradtság" }, { id: "tuloras", label: "túlóra" }, { id: "egyeb", label: "egyéb" }];
+  // A 2026-12-21 előtti, régi heti anyagok akkori feliratai: azok szövege nem változhat.
+  const TOOK_V1 = { tarsas: "társas", faradtsag: "fáradtság", tuloras: "túlóra", egyeb: "egyéb" };
   // Napi állapotok (2026-12-22): a felajánlott alap mindenkinek ez a négy; fiókonként átírható
   // (setup.rests). Ha a fiók adatában még nincs, ez érvényes; az azonosítók a régi adathoz kellenek.
   //   role: recharge = feltöltő (a „feltöltődés” területbe is számít, zöldes háttér),
@@ -128,7 +134,7 @@
   const AREA_ICON = { mernoki: "route", ingatlanpiaci: "sparkle", sport: "dumbbell", nyelv: "chat", jelenlet: "sun", tarsas: "users", munka: "route", pihenes: "sun", tanulas: "sparkle", zene: "chat" };
   const SETUP = () => {
     const s = (state && state.setup) || NEUTRAL_SETUP;
-    return s.rests ? s : { ...s, rests: DEFAULT_RESTS };
+    return s.rests && s.tooks ? s : { ...s, rests: s.rests || DEFAULT_RESTS, tooks: s.tooks || DEFAULT_TOOKS };
   };
   const blocksAll = () => SETUP().blocks.map((b) => ({ k: b.id, label: b.label, c: b.color, watch: !!b.watch, hidden: !!b.hidden }));
   const blocksList = () => blocksAll().filter((b) => !b.hidden);
@@ -150,13 +156,15 @@
   const restOf = (k) => (k && restsAll().find((r) => r.k === k)) || (k ? { k, label: "ismeretlen", c: "gold", role: "neutral", icon: "briefcase", hidden: true } : null);
   // A napi naplóban: a látható állapotok, és a megszüntetettek, ha van rájuk adat.
   const restsShown = (counts) => restsAll().filter((r) => !r.hidden || counts[r.k]);
+  const tooksAll = () => SETUP().tooks.map((x) => ({ k: x.id, label: String(x.label || "").trim(), hidden: !!x.hidden }));
+  const tooksList = () => tooksAll().filter((x) => !x.hidden && x.label); // a napi kártyán (névtelen gomb nem kell)
+  const tookLabel = (k) => { const x = tooksAll().find((y) => y.k === k); return x ? x.label || "(név nélkül)" : "ismeretlen"; };
   // Személyre szabás fül: a választható színek (a telefon is ismeri mind a nyolcat) és a darabszám-korlátok.
   const COLORS = [["green", "zöld"], ["gold", "arany"], ["blue", "kék"], ["purple", "lila"], ["red", "piros"], ["indigo", "indigó"], ["teal", "türkiz"], ["olive", "olíva"]];
-  const SETUP_MAX = { blocks: 6, areas: 10, wheel: 8, incomeSources: 3, relations: 2, rests: 5 };
+  const SETUP_MAX = { blocks: 6, areas: 10, wheel: 8, incomeSources: 3, relations: 2, rests: 5, tooks: 6 };
   const REST_COLORS = [...COLORS, ["danger", "vörös"]];
   const incomeSum = (o) => Object.values(o || {}).reduce((t, v) => t + (Number(v) || 0), 0);
   const PLAN_ANS = { igen: "igen", reszben: "részben", nem: "nem" };
-  const TOOK = { tarsas: "társas", faradtsag: "fáradtság", tuloras: "túlóra", egyeb: "egyéb" };
   // anchor = horgonymondat („Mire fogsz emlékezni a mai napból?”), szabad szöveg.
   const CHECK_FIELDS = ["plan", "took", "energy", "areas", "steps", "rest", "irany", "cost", "anchor"]; // steps = kapcsolati irányok, amik felé aznap volt lépés
 
@@ -295,7 +303,7 @@
   let listKey = null, shopItems = new Map(), shopState = "unknown", shopCode = null, showCode = false, unsubShop = null;
   let itemsLoaded = false, daysLoaded = false, logDay = null, reportWeek = null, planOpen = false, quarterOpen = false, schedWeek = null;
   let unsubItems = null, unsubState = null, unsubDays = null, idleTimer = null, saveTimer = null, lastSavedAt = 0, savePromise = null;
-  let tab = "overview", jegyzetDone = false, lookMore = false; // lookMore: a „További jelzések” nyitva van-e
+  let tab = "overview", jegyzetDone = false, lookMore = false, countsOpen = false; // lookMore: a „További jelzések”, countsOpen: a „Nyitott tételek száma” nyitva van-e
   const timing = {};
   try { const t = localStorage.getItem(TAB_KEY); if (TABS.some((x) => x.k === t)) tab = t; } catch {}
 
@@ -902,19 +910,22 @@
   // hétre szól; a visszajelzést (feedback) annak a hétnek a kiértékelése kérdezi meg.
   const FEEDBACK = [["worked", "bevált"], ["partly", "részben"], ["nocue", "nem jött elő a helyzet"], ["failed", "nem működött"]];
   const WARN_IF = { overload: "egyszerre túl sok minden jön össze", avoid: "azon kapom magam, hogy kerülök valamit" };
-  const TOOK_IF = { tarsas: "közbejön egy társas program", faradtsag: "fáradtan érek haza", tuloras: "túlóra után érek haza", egyeb: "közbejön valami" };
+  // Kész mondatkezdetek a felirat (nem az azonosító) szerint, hogy átnevezett válasznál ne maradjon a régi mondat.
+  const TOOK_IF = { "társasidő": "közbejön egy társas program", "fáradtság": "fáradtan érek haza", "túlóra": "túlóra után érek haza", "munka": "a munka tovább tart a tervezettnél", "egyéb": "közbejön valami" };
+  const tookIf = (label) => (label ? TOOK_IF[label.toLowerCase()] || `közbejön ez: ${label}` : "");
   const closingFor = (monday) => state.closings[monday] || {};
   // A „Ha …” javaslata: a figyelmeztető állapot (a válasz, vagy ha egyértelmű, a fajtája), különben a hét
-  // leggyakoribb „Mi vitte el?” oka (egyenlőnél a TOOK sorrendje, az „egyéb” az utolsó).
+  // leggyakoribb „Mi vitte el?” oka (egyenlőnél a Személyre szabás sorrendje, az „egyéb” az utolsó). Saját
+  // válasznál a felirat kerül a mondatba.
   function suggestIf(r) {
     const warn = r.look.find((x) => x.kind === "warn"), branch = warn && (warn.branch || r.answers.warn);
     if (WARN_IF[branch]) return WARN_IF[branch];
     let best = "", max = 0;
-    for (const k of Object.keys(TOOK)) {
-      const n = r.took.filter((x) => x.reasons.includes(k)).length;
-      if (n > max) { max = n; best = k; }
+    for (const x of tooksAll().sort((a, b) => (a.k === "egyeb") - (b.k === "egyeb"))) {
+      const n = r.took.filter((y) => y.reasons.includes(x.k)).length;
+      if (n > max) { max = n; best = x.label; }
     }
-    return TOOK_IF[best] || "";
+    return tookIf(best);
   }
   // A kész mondat, vagy üres, ha ki van hagyva, vagy valamelyik fele hiányzik. A beírt „ha” és „akkor” nem duplázódik.
   function ifThenText(c) {
@@ -1136,7 +1147,7 @@
       return `<span class="${[n && "on", D.focus === a.k && "focus"].filter(Boolean).join(" ")}" style="--c:var(--c-${a.c})"><i></i>${esc(a.label || "(név nélkül)")}: ${n ? "volt a héten" : "nem volt"}${D.focus === a.k ? " · fókusz" : ""}</span>`; }).join("")}</div>` : "";
   }
   // Minél nagyobb a szelet, annál többet kapott a terület az elmúlt 7 napban. A szaggatott kör a
-  // heti terv (100%); ami azon túllóg, az több a tervezettnél (másik árnyalat, legfeljebb 150%).
+  // heti terv (100%); ami azon túllóg, az halvány „bónusz” sáv (legfeljebb 150%).
   function wheelSvg(D) {
     const list = wheelAreas();
     const cx = 400, cy = 300, innerR = 58, targetR = 150, gap = 5, step = 360 / Math.max(1, list.length);
@@ -1163,7 +1174,7 @@
       s += `<g class="wedge${focus ? " focus" : ""}" data-act="go" data-v="log">
         ${paused ? "" : `<path d="${wedge(innerR, targetR, a1, a2)}" fill="none" stroke="var(--c-${d.c})" stroke-opacity="${focus ? 1 : .35}"${focus ? ' stroke-width="3"' : ' stroke-dasharray="3 4"'}/>`}
         ${n && !paused ? `<path d="${wedge(innerR, Math.min(r, targetR), a1, a2)}" fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})" stroke-width="1.8"/>` : ""}
-        ${r > targetR && !paused ? `<path d="${wedge(targetR, r, a1, a2)}" fill="var(--c-${d.c})" fill-opacity=".45" stroke="var(--c-${d.c})" stroke-width="1.8"/>` : ""}
+        ${r > targetR && !paused ? `<path class="bonus" d="${wedge(targetR, r, a1, a2)}" fill="var(--c-${d.c}-tint)" stroke="var(--c-${d.c})"/>` : ""}
         <circle cx="${ip.x}" cy="${ip.y}" r="16" fill="var(--c-${d.c}-tint)"/>
         <svg x="${ip.x - 8}" y="${ip.y - 8}" width="16" height="16" viewBox="0 0 24 24" class="icon" style="color:var(--c-${d.c})">${ICONS[d.icon]}</svg>
         <text x="${lp.x}" y="${ly}" text-anchor="${anchor}" class="wl">${esc(d.label)}</text>
@@ -1179,36 +1190,41 @@
 
   // Teendő-kerék (Jegyzet fül): a telefonos blokkok terhelése. Itt fordított a logika:
   // minél kisebb a szelet, annál jobb (a régi Híd képlete: nyitott tételek száma szerint 1–5,
-  // +1, ha van nyitott tétel, de egy hete egyikhez sem nyúltál).
+  // +1, ha van nyitott tétel, de egy hete egyikhez sem nyúltál). Megjelenítve három fokozat (2026-12-22):
+  // rendben (1–2) / figyelj (3) / sok (4–5); a darabszám csak lenyitva látszik (countsHtml).
   function loadScore(s) {
     const n = s.open.length;
     const v = (n === 0 ? 1 : n <= 2 ? 2 : n <= 4 ? 3 : n <= 7 ? 4 : 5) + (n > 0 && s.editedThisWeek === 0 ? 1 : 0);
     return Math.min(5, v);
   }
+  const LOAD_LEVELS = [null, { l: "rendben", c: "green" }, { l: "figyelj", c: "gold" }, { l: "sok", c: "red" }];
+  const loadLevel = (score) => (score <= 2 ? 1 : score === 3 ? 2 : 3);
+  const levelHtml = (score) => { const x = LOAD_LEVELS[loadLevel(score)]; return `<b class="lv" style="color:var(--c-${x.c}-text)">${x.l}</b>`; };
+  // A nyitott tételek száma áganként, alapból csukva. rows: [{ label, c, open, later, idle }]
+  const countsHtml = (rows) => `<details class="look-more counts no-print"${countsOpen ? " open" : ""}><summary>Nyitott tételek száma</summary><div class="r-kv">${rows.map((x) =>
+    `<span><i style="background:var(--c-${x.c})"></i>${esc(x.label)} <b class="font-data">${x.open}</b>${x.idle ? " · áll egy hete" : ""}${x.later ? `<span class="r-later"> · kilátásban: ${x.later}</span>` : ""}</span>`).join("")}</div></details>`;
+  const countRow = (b, sum) => ({ label: b.label, c: b.c, open: sum.open.length, later: sum.later.length, idle: sum.open.length > 0 && !sum.editedThisWeek });
   function loadWheelSvg() {
     const blocks = blocksList();
     const cx = 400, cy = 300, innerR = 58, maxR = 196, gap = 5, step = 360 / Math.max(1, blocks.length);
-    const rFor = (sc) => innerR + (maxR - innerR) * (sc / 5);
+    const rFor = (level) => innerR + (maxR - innerR) * (level / 3);
     const pt = (r, a) => { const rad = (a * Math.PI) / 180; return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) }; };
     const wedge = (r, a1, a2) => {
-      const p1 = pt(innerR, a1), p2 = pt(r, a1), p3 = pt(r, a2), p4 = pt(innerR, a2);
-      return `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y} A ${r} ${r} 0 0 1 ${p3.x} ${p3.y} L ${p4.x} ${p4.y} A ${innerR} ${innerR} 0 0 0 ${p1.x} ${p1.y} Z`;
+      const p1 = pt(innerR, a1), p2 = pt(r, a1), p3 = pt(r, a2), p4 = pt(innerR, a2), big = a2 - a1 > 180 ? 1 : 0; // egyetlen ágnál a nagy ív kell
+      return `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y} A ${r} ${r} 0 ${big} 1 ${p3.x} ${p3.y} L ${p4.x} ${p4.y} A ${innerR} ${innerR} 0 ${big} 0 ${p1.x} ${p1.y} Z`;
     };
     let s = `<svg class="wheel" viewBox="0 0 800 600" role="img" aria-label="Teendő-kerék: minél kisebb a szelet, annál kevesebb a nyitott feladat">`;
-    [1, 2, 3, 4, 5].forEach((l) => { s += `<circle cx="${cx}" cy="${cy}" r="${rFor(l)}" fill="none" stroke="var(--border)"/>`; });
+    [1, 2, 3].forEach((l) => { s += `<circle cx="${cx}" cy="${cy}" r="${rFor(l)}" fill="none" stroke="var(--border)"/>`; });
     blocks.forEach((b, i) => {
-      const sum = todoSummary(b.k), sc = loadScore(sum);
-      const a = -90 + step / 2 + i * step, r = rFor(sc);
-      const bp = pt(Math.max(r - 18, innerR + 10), a), lp = pt(maxR + 30, a);
+      const level = loadLevel(loadScore(todoSummary(b.k)));
+      const a = -90 + step / 2 + i * step, r = rFor(level), lp = pt(maxR + 30, a);
       const cos = Math.cos((a * Math.PI) / 180);
       const anchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
       const ly = lp.y + (Math.abs(cos) < 0.2 ? (lp.y < cy ? -14 : 6) : -6);
       s += `<g class="wedge" data-act="toBlock" data-v="${b.k}">
         <path d="${wedge(r, a - step / 2 + gap / 2, a + step / 2 - gap / 2)}" fill="var(--c-${b.c}-tint)" stroke="var(--c-${b.c})" stroke-width="1.8"/>
-        <circle cx="${bp.x}" cy="${bp.y}" r="11" fill="var(--c-${b.c})"/>
-        <text x="${bp.x}" y="${bp.y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" class="font-data">${sc}</text>
         <text x="${lp.x}" y="${ly}" text-anchor="${anchor}" class="wl">${esc(b.label)}</text>
-        <text x="${lp.x}" y="${ly + 21}" text-anchor="${anchor}" class="ws font-data" style="fill:var(--c-${b.c})">${sum.open.length} nyitott${sum.open.length && !sum.editedThisWeek ? " · áll egy hete" : ""}</text>
+        <text x="${lp.x}" y="${ly + 21}" text-anchor="${anchor}" class="ws" style="fill:var(--c-${LOAD_LEVELS[level].c}-text)">${LOAD_LEVELS[level].l}</text>
       </g>`;
     });
     s += `<circle cx="${cx}" cy="${cy}" r="${innerR - 6}" fill="var(--ink)"/>
@@ -1366,6 +1382,7 @@
           areas: areasAll().map((a) => ({ id: a.k, label: a.label, kind: a.kind, social: a.social, hidden: a.hidden })),
           relations: SETUP().relations.map((r) => ({ id: r.id, label: r.label, hidden: !!r.hidden })),
           rests: restsAll().map((r) => ({ id: r.k, label: r.label, hidden: r.hidden })),
+          tooks: tooksAll().map((x) => ({ id: x.k, label: x.label, hidden: x.hidden })),
         }]);
         await Promise.all(docs.map(async ([id, body]) => ref.doc(id).set({ updatedAt: now, blob: await HidCrypto.sealObj(listKey, body) })));
       } catch { /* következő szerkesztéskor újra próbálja */ }
@@ -1533,7 +1550,7 @@
     const sa = socialArea();
     const p = r.plan, s = r.social;
     const took = r.took.length
-      ? `<ul class="r-list">${r.took.map((x) => `<li>${WEEKDAYS[isoDow(x.day)]}: ${PLAN_ANS[x.plan]}${x.reasons.length ? " — " + x.reasons.map((k) => TOOK[k]).join(", ") : ""}</li>`).join("")}</ul>` : "";
+      ? `<ul class="r-list">${r.took.map((x) => `<li>${WEEKDAYS[isoDow(x.day)]}: ${PLAN_ANS[x.plan]}${x.reasons.length ? " — " + x.reasons.map((k) => esc(v2 ? tookLabel(k) : TOOK_V1[k] || tookLabel(k))).join(", ") : ""}</li>`).join("")}</ul>` : "";
     const dayLetters = ["H", "K", "Sze", "Cs", "P", "Szo", "V"];
     const ebars = r.energy.map((e, i) => `<div class="r-eday"><span class="ebar big"><i style="height:${(e || 0) * 20}%"></i></span><span class="small font-data">${e ?? "–"}</span><span class="small">${dayLetters[i]}</span></div>`).join("");
     const inc = r.income;
@@ -1553,7 +1570,11 @@
            ${s.cost.ido + s.cost.penz + s.cost.fokusz ? `<p class="small">Sokat vitt el: idő ${s.cost.ido} · pénz ${s.cost.penz} · fókusz ${s.cost.fokusz} alkalommal</p>` : ""}`
         : `<p class="small">Ezen a héten nem volt jelölt társas alkalom.</p>`, "purple") : ""}
       ${incomeSources().length || inc.total ? sec(`Bevétel · ${fmtMonth(inc.month)}`, inc.total == null ? `<p class="small">Nincs adat erre a hónapra.</p>` : `<p><b class="font-data">${fmtHUF(inc.total)}</b>${hasThresholds() ? ` — ${incomeLevel(inc.total)}` : ""}${inc.open ? " (a hónap még tartott, amikor ez készült)" : ""}.</p>`) : ""}
-      ${r.todos ? sec("Nyitott teendők a hét végén", `<div class="r-kv">${blocksAll().filter((b) => r.todos[b.k] || !b.hidden).map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b class="font-data">${r.todos[b.k] ? r.todos[b.k].open : 0}</b>${r.todos[b.k] && r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`, "gold") : ""}
+      ${r.todos && v2 ? sec("Nyitott teendők a hét végén", (() => {
+        const list = blocksAll().filter((b) => r.todos[b.k]);
+        return `<div class="r-kv">${list.map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} ${levelHtml(r.todos[b.k].score)}</span>`).join("")}</div>${countsHtml(list.map((b) => ({ label: b.label, c: b.c, ...r.todos[b.k] })))}`;
+      })(), "gold") : ""}
+      ${r.todos && !v2 ? sec("Nyitott teendők a hét végén", `<div class="r-kv">${blocksAll().filter((b) => r.todos[b.k] || !b.hidden).map((b) => `<span><i style="background:var(--c-${b.c})"></i>${esc(b.label)} <b class="font-data">${r.todos[b.k] ? r.todos[b.k].open : 0}</b>${r.todos[b.k] && r.todos[b.k].later ? `<span class="r-later"> · kilátásban: ${r.todos[b.k].later}</span>` : ""}</span>`).join("")}</div>`, "gold") : ""}
       ${v2 ? "" : sec("Figyelmet kér", r.alerts.length ? `<ul class="r-list r-alerts">${r.alerts.map((a) => `<li>${icon("alert", "icon icon-sm")} ${esc(a)}</li>`).join("")}</ul>` : `<p class="small">Nincs jelzés ezen a héten.</p>`, "danger")}
       ${r.ok.length ? sec("Rendben", `<ul class="r-list r-alerts r-ok">${r.ok.map((a) => `<li><span class="ok-box">${icon("check", "icon")}</span> ${esc(a)}</li>`).join("")}</ul>`) : ""}
       ${v2 ? sec("Erre érdemes ránézni", lookHtml(r), "gold") : ""}
@@ -1643,7 +1664,7 @@
       const weekly = D.watched.map(({ label: l, sum: s, c }) => `
         <div class="mini" style="background:var(--c-${c}-tint);border-color:color-mix(in srgb, var(--c-${c}) 30%, var(--border))">
           <div class="mini-l">${esc(l)}</div>
-          <div class="font-display mini-n">${s.open.length} nyitott</div>
+          <div class="font-display mini-n">${LOAD_LEVELS[loadLevel(loadScore(s))].l}</div>
           <div class="mini-s">${s.editedThisWeek} frissült e héten</div>
         </div>`).join("");
       const latest = latestReport();
@@ -1659,8 +1680,8 @@
         ${fresh}${quarterCard}
         ${ifThen ? `<div class="week-focus"><p class="ifthen">${esc(ifThen)}</p></div>` : ""}
         <div>${eyebrow("Élet-kerék — hová ment az elmúlt 7 nap")}<div class="card wheel-card">${wheelSvg(D)}${openSignalsHtml(D)}
-          <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; ami túllóg rajta, az több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>
-        ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>`, "gold") : ""}
+          <p class="wheel-note">${noData ? "Még nincs napi bejegyzés. A telefonon (Jegyzet alatt) vagy itt, a Napi napló fülön töltheted ki. " : ""}Minél nagyobb a szelet, annál több jutott rá. A szaggatott kör a heti terved; a halvány sáv rajta túl bónusz: több a tervezettnél.${D.off7 ? ` Az elmúlt 7 napban ${D.off7} nap kiesés volt, a célok ehhez arányosan kisebbek.` : ""}</p></div></div>
+        ${weekly ? card(eyebrow("Ezen a héten — teendők", "gold") + `<div class="two">${weekly}</div>${countsHtml(D.watched.map((b) => countRow(b, b.sum)))}`, "gold") : ""}
         ${!incomeSources().length ? "" : !hasThresholds()
           ? card(`${eyebrow(`Havi bevétel · ${fmtMonth(state.incomeMonth)}`)}<div class="inc-total">Jelenlegi összeg: ${fmtHUF(D.totalIncome)}</div>
               <p class="small" style="margin:8px 0 0">Ha megadod a küszöbeidet a <button class="link" data-act="go" data-v="custom">Személyre szabás</button> fülön, itt egy sáv mutatja, hol tartasz hozzájuk képest.</p>`)
@@ -1707,7 +1728,7 @@
         <div class="daypick">${[[today, "Ma"], [yest, "Tegnap"]].map(([d, l]) => `<button class="opt${d === day ? " on" : ""}" data-act="logDay" data-v="${d}">${l} · ${fmtShort(d)}</button>`).join("")}</div>
         <p class="desc">Terv (${WEEKDAYS[isoDow(day)].toLowerCase()}): ${esc(blockFor(day) || "—")}</p>
         ${q("Ment a terv szerint a nap?", Object.entries(PLAN_ANS).map(([v, l]) => btn("plan", v, l, ci.plan === v)).join(""))}
-        ${ci.plan === "reszben" || ci.plan === "nem" ? q("Mi vitte el?", Object.entries(TOOK).map(([v, l]) => btn("took", v, l, has("took", v))).join("")) : ""}
+        ${ci.plan === "reszben" || ci.plan === "nem" ? q("Mi vitte el?", tooksList().map((x) => btn("took", esc(x.k), esc(x.label), has("took", x.k))).join("")) : ""}
         ${q("Energia ma <span class=\"small\">(1 = kimerült, 5 = tele)</span>", [1, 2, 3, 4, 5].map((v) => btn("energy", v, v, ci.energy === v, 'style="min-width:44px"')).join(""))}
         ${q(`Rutinok <span class="small">(amire érdemi idő ment)</span>`, areasList().filter((a) => a.kind !== "open").map(areaBtn).join(""))}
         ${openAreas().length || relationsList().length ? q(`Nyitott irányok <span class="small">(ami felé tettél valamit)</span>`, openAreas().map(areaBtn).join("")
@@ -1826,7 +1847,8 @@
           <select class="field-input" data-setup="rests|${esc(x.id)}|role" aria-label="Szerep">${REST_ROLES.map(([v, l]) => `<option value="${v}"${role === v ? " selected" : ""}>${l}</option>`).join("")}</select>
           ${hideBtn("rests", x)}
           ${role === "warn" ? `<div class="set-flags"><label class="set-kind">Mit jelez?<select class="field-input" data-setup="rests|${esc(x.id)}|warnKind">${WARN_KINDS.map(([v, l]) => `<option value="${v}"${(x.warnKind || "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>` : ""}</div>`; }).join("");
-      const hidden =[["blocks", "Ág"], ["areas", "Terület"], ["incomeSources", "Bevételi forrás"], ["relations", "Kapcsolat"], ["rests", "Napi állapot"]]
+      const tooks = vis("tooks").map((x, i, a) => `<div class="set-row set-took">${moveBtns("tooks", x, i, a.length)}${name("tooks", x, "pl. telefonozás")}${hideBtn("tooks", x)}</div>`).join("");
+      const hidden =[["blocks", "Ág"], ["areas", "Terület"], ["incomeSources", "Bevételi forrás"], ["relations", "Kapcsolat"], ["rests", "Napi állapot"], ["tooks", "„Mi vitte el?” válasz"]]
         .flatMap(([list, l]) => S[list].filter((x) => x.hidden).map((x) => `<div class="between"><span>${l}: ${esc(x.label || "(név nélkül)")}</span>
           <button class="link" data-act="setupShow" data-list="${list}" data-id="${esc(x.id)}">Visszaállítás</button></div>`)).join("");
 
@@ -1838,6 +1860,8 @@
           <div class="stack tight">${areas}</div>${add("areas", "Új terület")}`, "purple")}
         ${card(eyebrow("Napi állapot", "gold") + `<p class="desc">A napi kártya utolsó előtti kérdése: milyen volt a nap. Szerep: „feltöltő” = a feltöltődés területbe is számít, és aznap zöldes a háttér; „figyelmeztető” = ha egy héten (a figyelmeztetőket együtt számolva) legalább 3 nap ilyen, a heti kiértékelés rákérdez; „semleges” = csak gyűjt. A figyelmeztetőnél megadható, mit jelez: túlterhelésnél azt kérdezi, mit engednél el, elkerülésnél azt, mi lenne egy kicsi első lépés. A régi napok nem változnak: egy átnevezett állapot a régi napokon is az új nevével látszik.</p>
           <div class="stack tight">${rests}</div>${add("rests", "Új állapot")}`, "gold")}
+        ${card(eyebrow("Mi vitte el?", "blue") + `<p class="desc">A napi kártya kérdésének válaszai, ha a nap nem (vagy csak részben) ment a terv szerint. A heti kiértékelés végén a leggyakoribból készül a ha–akkor terv „Ha” javaslata. Egy átnevezett válasz a régi napokon is az új nevével látszik, ezért ha mást jelent, inkább újat vegyél fel.</p>
+          <div class="stack tight">${tooks}</div>${add("tooks", "Új válasz")}`, "blue")}
         ${card(eyebrow("Bevétel", "gold") + `<p class="desc">A havi bevétel ezekből a forrásokból adódik össze (Utak fül). Egy megszüntetett forrás ebben a hónapban beírt összege megmarad.</p>
           <div class="stack tight">${sources || `<div class="empty">Nincs bevételi forrás.</div>`}</div>${add("incomeSources", "Új forrás")}
           <div class="kicker" style="margin-top:18px">Küszöbök (havi nettó)</div><div class="grid4">
@@ -1911,7 +1935,8 @@
       }).join("");
       return `<div class="stack">
         <div>${eyebrow("Teendő-kerék — mennyi van nyitva")}<div class="card wheel-card">${loadWheelSvg()}
-          <p class="wheel-note">Itt fordított a logika: minél kisebb a szelet, annál jobb. A szám (1–5) a nyitott tételek mennyisége szerint nő, és eggyel több, ha egy hete egyikhez sem nyúltál.</p></div></div>
+          <p class="wheel-note">Itt fordított a logika: minél kisebb a szelet, annál jobb. Három fokozat van: rendben, figyelj, sok. A nyitott tételek mennyiségéből adódik, és egy fokkal rosszabb, ha egy hete egyikhez sem nyúltál.</p>
+          ${countsHtml(blocksList().map((b) => countRow(b, todoSummary(b.k))))}</div></div>
         <p class="desc">A telefonos lista tételei, visszafejtve. Itt csak olvashatók — szerkeszteni a telefonon lehet. Élőben frissül.</p>
         <label class="chk"><input type="checkbox" data-act="toggleDone" ${jegyzetDone ? "checked" : ""}> Kész tételek mutatása</label>
         ${bad ? `<p class="bad">${bad} tételt nem sikerült visszafejteni.</p>` : ""}
@@ -2021,6 +2046,7 @@
     mutate((s) => {
       if (!s.setup) s.setup = { v: 2, ...clone(NEUTRAL_SETUP), doneAt: null };
       if (!s.setup.rests) s.setup.rests = clone(DEFAULT_RESTS); // a napi állapotok az első módosításkor kerülnek a fiók adatába
+      if (!s.setup.tooks) s.setup.tooks = clone(DEFAULT_TOOKS); // ugyanígy a „Mi vitte el?” válaszai
       ok = fn(s.setup, s) !== false;
     }, rerender);
     mirrorSched();
@@ -2042,6 +2068,7 @@
       if (list === "incomeSources") su.incomeSources.push({ id, label: "" });
       if (list === "relations") su.relations.push({ id, label: "", desc: "", since: todayStr() });
       if (list === "rests") su.rests.push({ id, label: "", color, role: "neutral" });
+      if (list === "tooks") su.tooks.push({ id, label: "" });
     });
     const n = $(`[data-setup="${list}|${id}|label"]`); if (n) n.focus();
   }
@@ -2051,7 +2078,8 @@
     if (list === "blocks" && visibleOf(st, "blocks").length <= 1) return flash("Legalább egy ág kell a telefonra.");
     if (list === "areas" && isRoutine(x) && wheelCount(st) <= 1) return flash("Legalább egy rutin terület kell (heti céllal).");
     if (list === "rests" && visibleOf(st, "rests").length <= 2) return flash("Legalább két napi állapot kell.");
-    const what = { blocks: "ágat", areas: "területet", incomeSources: "bevételi forrást", relations: "kapcsolatot", rests: "napi állapotot" }[list];
+    if (list === "tooks" && visibleOf(st, "tooks").length <= 2) return flash("Legalább két válasz kell.");
+    const what = { blocks: "ágat", areas: "területet", incomeSources: "bevételi forrást", relations: "kapcsolatot", rests: "napi állapotot", tooks: "választ" }[list];
     if (!confirm(`Megszünteted ezt a(z) ${what}: „${x.label || "(név nélkül)"}”? Nem törlődik: a régi adat megmarad, és a Személyre szabás fül alján visszaállítható.`)) return;
     editSetup((su) => { su[list].find((y) => y.id === id).hidden = true; });
   }
@@ -2256,9 +2284,9 @@
   }
 
   document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("plan-ed") && e.target.isConnected) { if (e.target.classList.contains("quarter")) quarterOpen = e.target.open; else planOpen = e.target.open; }
-    if (e.target.classList && e.target.classList.contains("look-more") && e.target.isConnected) lookMore = e.target.open; }, true);
+    if (e.target.classList && e.target.classList.contains("look-more") && e.target.isConnected) { if (e.target.classList.contains("counts")) countsOpen = e.target.open; else lookMore = e.target.open; } }, true);
   document.addEventListener("change", (e) => {
-    if (e.target.dataset && "reportWeek" in e.target.dataset) { reportWeek = e.target.value; lookMore = false; render(); }
+    if (e.target.dataset && "reportWeek" in e.target.dataset) { reportWeek = e.target.value; lookMore = false; countsOpen = false; render(); }
     if (state && e.target.dataset && e.target.dataset.areaKind) setAreaKind(e.target.dataset.areaKind, e.target.value);
   });
 
@@ -2268,7 +2296,7 @@
     const { act, v, id } = b.dataset;
     const byId = (arr) => arr.find((x) => x.id === id);
     switch (act) {
-      case "go": tab = v; lookMore = false; try { localStorage.setItem(TAB_KEY, v); } catch {} render(); window.scrollTo(0, 0); break;
+      case "go": tab = v; lookMore = false; countsOpen = false; try { localStorage.setItem(TAB_KEY, v); } catch {} render(); window.scrollTo(0, 0); break;
       case "toggleDone": jegyzetDone = b.checked; render(); break;
       case "add": addTo(b.dataset.list, $(`[data-add-input="${b.dataset.list}"]`).value); break;
       case "ci": setCheck(b.dataset.f, v); break;
